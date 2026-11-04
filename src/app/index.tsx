@@ -10,7 +10,7 @@ export default function HomeScreen() {
         backgroundColor: "#ffffff",
       }}
     >
-      <Text style={{ color: "#111111" }}>Start building your app!</Text>
+      <Text style={{ color: "#111111" }}>Bubble! - CS147/147L</Text>
     </View>
   );
 }
