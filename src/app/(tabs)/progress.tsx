@@ -1,8 +1,130 @@
-import Placeholder from '../../components/Placeholder';
+// Flow 8 · Progress: Week / Month / 3 months, comparing to the period before.
+import { Feather } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
+import React, { useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { BarCard } from '../../components/Charts';
+import { TAB_BAR_SPACE } from '../../components/TabBar';
+import { Badge, IconName, Title } from '../../components/ui';
+import { dailyFocus, useBubble } from '../../data/BubbleStore';
+import { formatDuration } from '../../data/format';
+import { colors, font, radius, type } from '../../theme';
 
-// TODO (Task 3): focus stats with Week / Month / 3 Months.
-// Data is ready: focusMinutesByDay(state.sessions, 'week' | 'month' | '3months') in src/data/duckHealth.ts,
-// and health.score / focus / rest / streakDays from useBubble().
+type Range = 'week' | 'month' | '3months';
+const sum = (a: number[]) => a.reduce((x, y) => x + y, 0);
+const pct = (a: number, b: number) => (b ? Math.round(((a - b) / b) * 100) : 0);
+const monthName = (offset: number) => {
+  const d = new Date();
+  d.setMonth(d.getMonth() - offset);
+  return d.toLocaleDateString('en-US', { month: 'long' });
+};
+
 export default function Progress() {
-  return <Placeholder title="Progress" note="Your focus stats will live here." look="healthy" />;
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const { state, health, healthYesterday } = useBubble();
+  const [range, setRange] = useState<Range>('week');
+  const days = dailyFocus(state.sessions, 120);
+
+  let headline: string, hl: string, total: number, totalLabel: string, chart: React.ComponentProps<typeof BarCard>, vs: string;
+  if (range === 'week') {
+    const now = new Date();
+    const dow = (now.getDay() + 6) % 7; // Monday = 0
+    const thisW = days.slice(days.length - 1 - dow);
+    const lastW = days.slice(days.length - 8 - dow, days.length - 1 - dow);
+    const lastSoFar = sum(lastW.slice(0, thisW.length));
+    const p = pct(sum(thisW), lastSoFar);
+    headline = `You focused ${Math.abs(p)}% ${p >= 0 ? 'more' : 'less'} than last week`;
+    hl = `${Math.abs(p)}% ${p >= 0 ? 'more' : 'less'}`;
+    total = sum(thisW);
+    totalLabel = 'focused so far this week';
+    vs = 'vs last week';
+    const values = Array.from({ length: 7 }, (_, i) => thisW[i] ?? 0);
+    chart = { values, ghost: lastW, labels: ['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((l, i) => (i === dow ? 'Today' : l)), highlightLast: false };
+  } else if (range === 'month') {
+    const weeks = [3, 2, 1, 0].map((w) => sum(days.slice(days.length - 7 * (w + 1), days.length - 7 * w)));
+    const prev = [7, 6, 5, 4].map((w) => sum(days.slice(days.length - 7 * (w + 1), days.length - 7 * w)));
+    const p = pct(sum(weeks), sum(prev));
+    headline = `You focused ${Math.abs(p)}% ${p >= 0 ? 'more' : 'less'} than ${monthName(1)}`;
+    hl = `${Math.abs(p)}% ${p >= 0 ? 'more' : 'less'}`;
+    total = sum(weeks);
+    totalLabel = `focused in ${monthName(0)}`;
+    vs = `vs ${monthName(1)}`;
+    chart = { values: weeks, ghost: prev, labels: ['Week 1', 'Week 2', 'Week 3', 'Week 4'] };
+  } else {
+    const months = [2, 1, 0].map((m) => sum(days.slice(days.length - 30 * (m + 1), days.length - 30 * m)) / 4.3);
+    const p = pct(months[2], months[0]);
+    headline = `${Math.abs(p)}% ${p >= 0 ? 'more' : 'less'} focus a week since ${monthName(2)}`;
+    hl = `${Math.abs(p)}% ${p >= 0 ? 'more' : 'less'}`;
+    total = Math.round(months[2]);
+    totalLabel = 'average focus per week';
+    vs = `${monthName(0)} vs ${monthName(2)}`;
+    chart = { values: months.map(Math.round), labels: [2, 1, 0].map((m) => monthName(m).slice(0, 3)) };
+  }
+
+  const d = (a: number, b: number) => a - b;
+  const prefix = range === 'week' ? '' : range === 'month' ? 'Avg. ' : `${monthName(0).slice(0, 3)}. avg. `;
+  return (
+    <ScrollView style={{ flex: 1, backgroundColor: colors.bg }} contentContainerStyle={{ paddingHorizontal: 22, paddingTop: insets.top + 14, paddingBottom: TAB_BAR_SPACE }} showsVerticalScrollIndicator={false}>
+      <Text style={[type.small, { marginBottom: 4 }]}>Your progress</Text>
+      <Title title={headline} highlight={hl} />
+      <View style={st.seg} accessibilityRole="tablist">
+        {(['week', 'month', '3months'] as Range[]).map((r) => (
+          <Pressable key={r} onPress={() => setRange(r)} accessibilityRole="tab" accessibilityState={{ selected: range === r }} style={[st.segBtn, range === r && { backgroundColor: colors.ink }]}>
+            <Text style={{ fontFamily: font.medium, fontSize: 13, color: range === r ? colors.white : colors.ink }}>{r === 'week' ? 'Week' : r === 'month' ? 'Month' : '3 months'}</Text>
+          </Pressable>
+        ))}
+      </View>
+
+      <BarCard {...chart} height={100}>
+        <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', marginBottom: 6 }}>
+          <Text style={[type.stat, { fontSize: 30 }]}>{formatDuration(total)}</Text>
+          <Text style={[type.small, { fontSize: 11, marginBottom: 6 }]}>{totalLabel}</Text>
+        </View>
+      </BarCard>
+
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+        <Text style={type.h2}>Your scores</Text>
+        <Text style={[type.small, { fontSize: 12 }]}>{vs}</Text>
+      </View>
+      <View style={st.grid}>
+        <Score icon="heart" label={`${prefix}duck health`.replace(/^./, (c) => c.toUpperCase())} value={`${health.score}`} delta={d(health.score, healthYesterday.score)} onPress={() => router.push('/home/health')} />
+        <Score icon="target" label={`${prefix}focus`.replace(/^./, (c) => c.toUpperCase())} value={`${health.focus}`} delta={d(health.focus, healthYesterday.focus)} onPress={() => router.push('/home/focus')} />
+        <Score icon="moon" label={`${prefix}rest`.replace(/^./, (c) => c.toUpperCase())} value={`${health.rest}`} delta={d(health.rest, healthYesterday.rest)} onPress={() => router.push('/home/rest')} />
+        <Score icon="zap" label={range === 'week' ? 'Streak' : 'Best streak'} value={`${health.streakDays}`} unit="days" delta={1} onPress={() => router.push('/home/streak')} />
+      </View>
+    </ScrollView>
+  );
 }
+
+function Score({ icon, label, value, unit, delta, onPress }: { icon: IconName; label: string; value: string; unit?: string; delta: number; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" style={({ pressed }) => [st.card, pressed && { backgroundColor: colors.cardPressed }]}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <Badge icon={icon} size={26} />
+        <Text style={[type.label, { fontSize: 13, flex: 1 }]} numberOfLines={1}>
+          {label}
+        </Text>
+      </View>
+      <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' }}>
+        <Text style={type.stat}>
+          {value}
+          {unit ? <Text style={[type.small, { fontSize: 12 }]}> {unit}</Text> : null}
+          <Text style={{ fontFamily: font.medium, fontSize: 11, color: delta >= 0 ? colors.green : colors.danger }}>{`  ${delta >= 0 ? '↑' : '↓'} ${Math.abs(delta)}`}</Text>
+        </Text>
+        <View style={st.arrow}>
+          <Feather name="arrow-up-right" size={15} color={colors.ink} />
+        </View>
+      </View>
+    </Pressable>
+  );
+}
+
+const st = StyleSheet.create({
+  seg: { flexDirection: 'row', gap: 6, marginBottom: 14 },
+  segBtn: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: radius.pill },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 12 },
+  card: { width: '48.5%', height: 118, backgroundColor: colors.card, borderRadius: radius.md, padding: 14, justifyContent: 'space-between' },
+  arrow: { width: 34, height: 34, borderRadius: 17, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center' },
+});

@@ -1,83 +1,65 @@
-// Step 4 of 4: who and what can still reach you during focus time.
-// One list style with search (HE #38), choices can be toggled back (HE #27, #29),
-// and a warning when an app is both blocked and allowed (Rec. 3).
-
-import { Feather } from '@expo/vector-icons';
+// Step 3 · Who can always reach you? Contacts by letter, with search (HE #38).
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
-import { AppIcon, Avatar, Button, Note, Screen, SelectRow, StepHeader, Title } from '../../components/ui';
+import { Text, View } from 'react-native';
+import { Badge, Button, Check, Dialog, Row, Screen, SearchBox, StepHeader, Title } from '../../components/ui';
 import { useBubble } from '../../data/BubbleStore';
-import { APPS, CONTACTS } from '../../data/sampleData';
-import { colors, radius, type } from '../../theme';
-
-const COMMUNICATION = APPS.filter((a) => a.category === 'communication' || a.category === 'work' || a.category === 'study');
+import { CONTACTS } from '../../data/sampleData';
+import { colors, font, radius } from '../../theme';
 
 export default function People() {
   const router = useRouter();
   const { state, actions } = useBubble();
-  const [contacts, setContacts] = useState<string[]>(state.settings.allowedContactIds);
-  const [apps, setApps] = useState<string[]>(state.settings.allowedAppIds);
+  const [ids, setIds] = useState<string[]>(state.settings.allowedContactIds);
   const [query, setQuery] = useState('');
-
-  const toggle = (list: string[], set: (v: string[]) => void, id: string) =>
-    set(list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
+  const [ask, setAsk] = useState(true); // "Allow contacts?" when the screen opens
 
   const shown = CONTACTS.filter((c) => c.name.toLowerCase().includes(query.trim().toLowerCase()));
-  const conflicts = apps.filter((id) => state.settings.blockedAppIds.includes(id));
+  const letters = [...new Set(shown.map((c) => c.name[0].toUpperCase()))];
 
-  const finish = () => {
-    actions.setAllowedContacts(contacts);
-    actions.setAllowedApps(apps);
-    router.push('/(onboarding)/tutorial');
+  const next = () => {
+    actions.setAllowedContacts(ids);
+    router.push('/(onboarding)/apps');
   };
 
   return (
-    <Screen footer={<Button label="Finish setup" onPress={finish} />}>
-      <StepHeader step={4} />
-      <Title title="Who can still reach you?" subtitle="Calls and messages from these people always get through, even during focus time." />
-
-      <View style={st.search}>
-        <Feather name="search" size={16} color={colors.inkMuted} />
-        <TextInput
-          value={query}
-          onChangeText={setQuery}
-          placeholder="Search contacts"
-          placeholderTextColor={colors.inkMuted}
-          style={st.searchInput}
-          accessibilityLabel="Search contacts"
-        />
-      </View>
-      {shown.map((c) => (
-        <SelectRow key={c.id} label={c.name} left={<Avatar name={c.name} />} selected={contacts.includes(c.id)} onToggle={() => toggle(contacts, setContacts, c.id)} />
+    <Screen footer={<Button label="Continue" onPress={next} />}>
+      <StepHeader step={3} />
+      <Title title="Who can always reach you?" highlight="reach" subtitle="Choose the people who can get through during focus time." />
+      <SearchBox value={query} onChangeText={setQuery} placeholder="Search contacts" />
+      {letters.map((L) => (
+        <View key={L}>
+          <Text style={{ fontFamily: font.medium, fontSize: 11, color: colors.inkSoft, marginBottom: 6, marginLeft: 4 }}>{L}</Text>
+          {shown
+            .filter((c) => c.name[0].toUpperCase() === L)
+            .map((c) => {
+              const on = ids.includes(c.id);
+              return (
+                <View key={c.id} style={{ backgroundColor: colors.card, borderRadius: radius.md, marginBottom: 8, overflow: 'hidden' }}>
+                  <Row
+                    role="checkbox"
+                    selected={on}
+                    left={<Badge letter={c.name[0]} size={28} />}
+                    label={c.name}
+                    right={<Check on={on} />}
+                    onPress={() => setIds((x) => (on ? x.filter((y) => y !== c.id) : [...x, c.id]))}
+                  />
+                </View>
+              );
+            })}
+        </View>
       ))}
-      {shown.length === 0 ? <Text style={[type.caption, { marginBottom: 12 }]}>No contacts match “{query}”.</Text> : null}
-
-      <Text style={[type.h2, { marginTop: 16, marginBottom: 4 }]}>Apps that get through</Text>
-      <Text style={[type.caption, { marginBottom: 12 }]}>These can still send notifications during focus time.</Text>
-      {conflicts.length ? (
-        <Note icon="alert-triangle">
-          {conflicts.map((id) => APPS.find((a) => a.id === id)?.name).join(', ')} {conflicts.length > 1 ? 'are' : 'is'} also on your blocked list. Allowing it here
-          lets its notifications through.
-        </Note>
-      ) : null}
-      {COMMUNICATION.map((a) => (
-        <SelectRow key={a.id} label={a.name} left={<AppIcon id={a.id} />} selected={apps.includes(a.id)} onToggle={() => toggle(apps, setApps, a.id)} />
-      ))}
+      {shown.length === 0 ? <Text style={{ fontFamily: font.regular, color: colors.inkSoft }}>No contacts match “{query}”.</Text> : null}
+      <Dialog
+        visible={ask}
+        icon="user"
+        title="Allow contacts?"
+        body="Choose the people who can always reach you during focus time."
+        cancel="Not Now"
+        confirm="Allow"
+        onCancel={() => setAsk(false)}
+        onConfirm={() => setAsk(false)}
+      />
     </Screen>
   );
 }
-
-const st = StyleSheet.create({
-  search: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.surface,
-    borderRadius: radius.pill,
-    paddingHorizontal: 14,
-    marginBottom: 12,
-    borderWidth: 1,
-    borderColor: colors.line,
-  },
-  searchInput: { flex: 1, paddingVertical: 12, marginLeft: 8, fontSize: 16, color: colors.ink },
-});

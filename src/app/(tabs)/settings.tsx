@@ -1,60 +1,76 @@
-// TODO (Task 2): full Settings. For now: a summary of what onboarding saved,
-// plus a reset for usability testing.
+// Flow 10 · Settings, as in the Figma. Log out asks first.
 import { useRouter } from 'expo-router';
-import { Alert, Text, View } from 'react-native';
-import Placeholder from '../../components/Placeholder';
-import { Button } from '../../components/ui';
+import { useState } from 'react';
+import { ScrollView, Text } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { TAB_BAR_SPACE } from '../../components/TabBar';
+import { Badge, Button, Chevron, Dialog, Group, Row, Title } from '../../components/ui';
+import { ActivityIndicator } from 'react-native';
 import { useBubble } from '../../data/BubbleStore';
-import { formatDays, formatMinute } from '../../data/format';
-import { APPS, CONTACTS } from '../../data/sampleData';
-import { type } from '../../theme';
+import { appName, contactName } from '../../data/sampleData';
+import { colors, type } from '../../theme';
 
 export default function Settings() {
   const router = useRouter();
-  const { state, actions } = useBubble();
+  const insets = useSafeAreaInsets();
+  const { state, actions, cloud, syncing } = useBubble();
+  const [logout, setLogout] = useState(false);
   const s = state.settings;
-  const names = (ids: string[], list: { id: string; name: string }[]) =>
-    ids.map((id) => list.find((x) => x.id === id)?.name).filter(Boolean).join(', ') || 'None';
-
-  const reset = () =>
-    Alert.alert('Start over?', 'This clears your account and settings on this phone so you can run onboarding again.', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Start over',
-        style: 'destructive',
-        onPress: async () => {
-          await actions.resetAll();
-          router.replace('/(onboarding)/welcome');
-        },
-      },
-    ]);
+  const people = s.allowedContactIds.map(contactName).join(', ') || 'No one yet';
+  const apps = s.allowedAppIds.map(appName).join(', ') || 'None yet';
 
   return (
-    <Placeholder title="Settings" note="Full settings are coming. Here's what you set up:" look="okay">
-      <Row label="Blocked apps" value={names(s.blockedAppIds, APPS)} />
-      <Row
-        label="Focus hours"
-        value={
-          s.useCalendar
-            ? 'From your calendar'
-            : s.focusBlocks.map((b) => `${formatDays(b.days)} ${formatMinute(b.startMinute)}–${formatMinute(b.endMinute)}`).join('\n') || 'Not set'
-        }
+    <ScrollView style={{ flex: 1, backgroundColor: colors.bg }} contentContainerStyle={{ paddingHorizontal: 22, paddingTop: insets.top + 14, paddingBottom: TAB_BAR_SPACE }}>
+      <Title big title="Settings" highlight="Settings" />
+      <Section title="FOCUS SETTINGS" />
+      <Group>
+        <Row left={<Badge icon="grid" size={28} />} label="Change blocked apps" sub={s.blockingEnabled ? undefined : 'App blocking is off'} right={<Chevron />} onPress={() => router.push('/settings/blocked')} />
+        <Row left={<Badge icon="clock" size={28} />} label="Change blocking times" right={<Chevron />} onPress={() => router.push('/settings/hours')} />
+      </Group>
+      <Section title="NOTIFICATION SETTINGS" />
+      <Group>
+        <Row left={<Badge icon="user" size={28} />} label="Allow notifications from" sub={people} right={<Chevron />} onPress={() => router.push('/settings/people')} />
+        <Row left={<Badge icon="message-square" size={28} />} label="Apps that always get through" sub={apps} right={<Chevron />} onPress={() => router.push('/settings/apps')} />
+      </Group>
+      <Section title="MY DUCK" />
+      <Group>
+        <Row left={<Badge icon="home" size={28} />} label="Duck & device" right={<Chevron />} onPress={() => router.push('/settings/duck')} />
+      </Group>
+      <Section title="ACCOUNT" />
+      <Group>
+        <Row left={<Badge icon="mail" size={28} />} label={state.user?.email ?? 'you@email.com'} right={<Button label="Log out" kind="white" small onPress={() => setLogout(true)} />} />
+        <Row
+          left={<Badge icon={!cloud || !state.user?.cloud ? 'smartphone' : state.sync.error ? 'cloud-off' : 'cloud'} size={28} />}
+          label={!cloud ? 'Saved on this phone' : !state.user?.cloud ? 'Not signed in to sync' : state.sync.error ? "Couldn't sync — will retry" : 'Synced to your account'}
+          sub={syncText(state.sync, cloud, !!state.user?.cloud)}
+          right={syncing ? <ActivityIndicator color={colors.ink} /> : cloud && state.user?.cloud ? <Button label="Sync now" kind="white" small onPress={actions.syncNow} /> : undefined}
+        />
+      </Group>
+
+      <Dialog
+        visible={logout}
+        icon="log-out"
+        title="Log out of Bubble?"
+        body={cloud && state.user?.cloud ? "You'll need to log in again to use Bubble. Your data stays saved in your account." : "You'll need to set up Bubble again. This clears your data on this phone."}
+        confirm="Log out"
+        onCancel={() => setLogout(false)}
+        onConfirm={async () => {
+          setLogout(false);
+          await actions.signOut();
+          router.replace('/(onboarding)/welcome');
+        }}
       />
-      <Row label="People who can reach you" value={names(s.allowedContactIds, CONTACTS)} />
-      <Row label="Apps that get through" value={names(s.allowedAppIds, APPS)} />
-      <Row label="Duck" value={state.duck.connection === 'paired' ? 'Connected' : 'Not paired'} />
-      <View style={{ marginTop: 12 }}>
-        <Button label="Start over (testing)" kind="danger" onPress={reset} />
-      </View>
-    </Placeholder>
+    </ScrollView>
   );
 }
 
-function Row({ label, value }: { label: string; value: string }) {
-  return (
-    <View style={{ marginBottom: 14 }}>
-      <Text style={type.caption}>{label}</Text>
-      <Text style={type.label}>{value}</Text>
-    </View>
-  );
+const Section = ({ title }: { title: string }) => <Text style={[type.caption, { marginBottom: 8, marginTop: 4 }]}>{title}</Text>;
+
+function syncText(sync: { lastSyncedAt: string | null; error: string | null }, cloud: boolean, signedIn: boolean) {
+  if (!cloud) return 'Add Supabase keys to .env to sync across devices';
+  if (!signedIn) return 'Log out and log in again to turn on sync';
+  if (sync.error) return sync.error;
+  if (!sync.lastSyncedAt) return 'Waiting for the first sync';
+  const mins = Math.round((Date.now() - new Date(sync.lastSyncedAt).getTime()) / 60000);
+  return mins < 1 ? 'Last synced just now' : `Last synced ${mins} min ago`;
 }

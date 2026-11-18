@@ -15,7 +15,8 @@ export interface FocusBlock {
 export interface AppInfo {
   id: string;        // e.g. "instagram"
   name: string;      // e.g. "Instagram"
-  category: 'social' | 'entertainment' | 'communication' | 'work' | 'study' | 'other';
+  kind: 'distracting' | 'essential'; // distracting = can be blocked; essential = can always get through
+  icon?: string;     // Feather icon name for essential apps
 }
 
 /** A person who can still reach the user during focus time. */
@@ -31,21 +32,37 @@ export interface FocusSettings {
   allowedContactIds: string[];  // people who can still reach you
   focusBlocks: FocusBlock[];
   useCalendar: boolean;         // "choose the calendar option" (Wizard of Oz for now)
+  blockingEnabled: boolean;     // master switch; turning it off asks first (HE #35)
+  calendarIds: string[];        // calendars chosen on "Calendar connected"
 }
 
 export interface UserProfile {
-  id: string;
+  id: string;        // Supabase auth user id when signed in to the cloud
   name: string;
   email: string;
   createdAt: string; // ISO date
+  cloud?: boolean;   // true = account lives in Supabase and changes sync
+}
+
+/** What still needs to reach Supabase. Saved with the state so nothing is lost offline. */
+export interface SyncState {
+  dirty: { profile: boolean; settings: boolean; duck: boolean };
+  unsyncedSessionIds: string[];
+  lastSyncedAt: string | null;
+  error: string | null;
 }
 
 export type DuckConnection = 'unpaired' | 'pairing' | 'paired';
 
+export type ItemCategory = 'background' | 'hat' | 'outfit' | 'accessory';
+
 export interface DuckState {
   name: string;
   connection: DuckConnection;
-  accessories: string[]; // "My Duck" try-on items
+  accessories: string[];                               // legacy, unused
+  coins: number;                                       // "Balance $70" in My Duck
+  owned: string[];                                     // item ids bought
+  wearing: Partial<Record<ItemCategory, string>>;      // one item per category
 }
 
 /** One finished (or abandoned) focus session. Feeds stats and duck health (Task 3). */
@@ -83,4 +100,5 @@ export interface BubbleState {
   duck: DuckState;
   sessions: FocusSession[];
   activeSession?: ActiveSession | null;
+  sync: SyncState;
 }

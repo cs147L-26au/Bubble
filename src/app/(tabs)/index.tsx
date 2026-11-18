@@ -1,192 +1,246 @@
-// Home, built from the team's new design (cs 147 chat, Nov 16).
-// Adds three HE fixes: a separate duck-connection badge (HE #55), a Start / Pause
-// focus control (HE #33, #57) and numbers that come from one source (HE #40).
+// Flow 6 · Home, matched to the Figma: status line, greeting, duck health card,
+// four score cards. Healthy / okay / sick versions change the duck, the line it says,
+// and (when sick) show a "Help your duck" card.
+// Extra from our HE (not in the Figma): Start / Pause / End focus (HE #33, #57).
 
 import { Feather } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import React from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Duck from '../../components/Duck';
 import { TAB_BAR_SPACE } from '../../components/TabBar';
-import { IconButton } from '../../components/ui';
-import { focusedMinutesToday, useBubble } from '../../data/BubbleStore';
-import { formatDuration, formatMinute, greeting, MOOD_WORD } from '../../data/format';
-import { colors, radius, type } from '../../theme';
+import { Badge, Bubbles, Button, IconName, RoundButton, Title } from '../../components/ui';
+import { dailyFocus, focusedMinutesToday, useBubble } from '../../data/BubbleStore';
+import { formatDuration, formatMinute, greeting } from '../../data/format';
+import { fallbackQuote, getDailyQuote, Quote } from '../../data/quotes';
+import { appName } from '../../data/sampleData';
+import { colors, font, radius, type } from '../../theme';
 
 export default function Home() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { state, health, activeBlock } = useBubble();
+  const { state, health, activeBlock, nextBlock } = useBubble();
 
-  const name = state.user?.name?.split(' ')[0] ?? 'there';
-  const minutesToday = focusedMinutesToday(state.sessions);
-  const quote = minutesToday > 0 ? `“Quack! ${formatDuration(minutesToday)} of focus today.”` : '“Quack! Ready when you are.”';
-  const paired = state.duck.connection === 'paired';
+  const name = state.user?.name ?? 'there';
+  const today = focusedMinutesToday(state.sessions);
+  const week = dailyFocus(state.sessions, 14);
+  const thisWeek = week.slice(7).reduce((a, b) => a + b, 0);
+  const lastWeek = week.slice(0, 7).reduce((a, b) => a + b, 0);
+  const change = lastWeek ? Math.round(((thisWeek - lastWeek) / lastWeek) * 100) : 0;
+  const maxDay = Math.max(1, ...week.slice(7));
+
+  const status = activeBlock
+    ? `Focus block on until ${formatMinute(activeBlock.endMinute)}`
+    : nextBlock
+      ? `Next focus block at ${formatMinute(nextBlock.startMinute)}`
+      : 'No more focus blocks today';
+
+  const firstBlocked = state.settings.blockedAppIds[0];
+  const say =
+    health.mood === 'healthy'
+      ? today > 0
+        ? `Quack! ${formatDuration(today)} of focus today.`
+        : 'Quack! Ready when you are.'
+      : health.mood === 'okay'
+        ? '20 more minutes of focus would perk me up.'
+        : firstBlocked
+          ? `Too much ${appName(firstBlocked)} yesterday… I feel low.`
+          : 'I feel low. A short focus block would help.';
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: colors.bg }} contentContainerStyle={{ paddingBottom: TAB_BAR_SPACE + insets.bottom }}>
-      {/* Hero */}
-      <View style={[st.hero, { paddingTop: insets.top + 12 }]}>
-        <View style={st.heroTop}>
-          <View style={[st.badge, { backgroundColor: paired ? colors.sage : colors.surface }]}>
-            <Feather name={paired ? 'link' : 'bluetooth'} size={12} color={colors.ink} />
-            <Text style={st.badgeText}>{paired ? 'Duck connected' : 'Duck not paired'}</Text>
-          </View>
-          <IconButton icon="bell" label="Notifications" />
+    <ScrollView style={{ flex: 1, backgroundColor: colors.bg }} contentContainerStyle={{ paddingHorizontal: 22, paddingTop: insets.top + 10, paddingBottom: TAB_BAR_SPACE }} showsVerticalScrollIndicator={false}>
+      {/* status + greeting */}
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 6 }}>
+        <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: colors.indigo }} />
+        <Text style={[type.small, { fontSize: 12 }]}>{status}</Text>
+      </View>
+      <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
+        <View style={{ flex: 1 }}>
+          <Title big title={`${greeting()}, ${name}`} highlight={name} />
         </View>
-
-        <View style={st.heroBody}>
-          <View style={{ flex: 1 }}>
-            <Text style={[type.body, { fontSize: 14 }]}>
-              {greeting()}, {name}
-            </Text>
-            <Text style={[type.hero, { marginTop: 6 }]} accessibilityRole="header">
-              Your duck is feeling <Text style={type.heroBold}>{MOOD_WORD[health.mood]}</Text> today
-            </Text>
-          </View>
-          <Duck look={health.mood} size={110} />
-        </View>
-
-        <Pressable style={st.quote} onPress={() => router.push('/(tabs)/progress')} accessibilityRole="button" accessibilityLabel="See why your duck feels this way">
-          <Text style={[type.label, { flex: 1 }]}>{quote}</Text>
-          <Text style={[type.label, { fontWeight: '700', marginRight: 10 }]}>See why</Text>
-          <View style={st.arrow}>
-            <Feather name="arrow-up-right" size={16} color={colors.ink} />
-          </View>
-        </Pressable>
+        <RoundButton icon="bell" label="Notifications" size={42} />
       </View>
 
-      <View style={st.section}>
-        <FocusCard blockEnd={activeBlock ? formatMinute(activeBlock.endMinute) : undefined} />
-
-        <View style={st.todayHead}>
-          <Text style={type.h2}>Today</Text>
-          <Feather name="more-horizontal" size={20} color={colors.ink} />
+      {/* duck health */}
+      <Pressable onPress={() => router.push('/home/health')} accessibilityRole="button" accessibilityLabel={`Duck health ${health.score} out of 100, ${health.mood}. See why`} style={[st.hero, health.mood === 'sick' && { backgroundColor: colors.card }]}>
+        <Bubbles />
+        <View style={{ flex: 1, justifyContent: 'space-between' }}>
+          <View>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Feather name="heart" size={14} color={colors.ink} />
+              <Text style={[type.label, { fontSize: 13 }]}>Duck health</Text>
+            </View>
+            <View style={{ flexDirection: 'row', alignItems: 'flex-end', marginTop: 6 }}>
+              <Text style={type.bigStat}>{health.score}</Text>
+              <Text style={[type.small, { marginBottom: 12, marginLeft: 4 }]}>/100</Text>
+            </View>
+            <View style={st.moodTag}>
+              <Text style={[type.caption, { color: colors.ink, letterSpacing: 1.2 }]}>{health.mood.toUpperCase()}</Text>
+            </View>
+          </View>
+          <View style={st.seeWhy}>
+            <Text style={[type.label, { fontSize: 14, fontFamily: font.semibold }]}>See why</Text>
+            <Feather name="arrow-up-right" size={14} color={colors.ink} />
+          </View>
         </View>
-
-        <View style={st.grid}>
-          <StatCard label="Duck health" value={health.score} unit="/100" bg={colors.butter} onPress={() => router.push('/(tabs)/progress')} />
-          <StatCard label="Focus" value={health.focus} unit="/100" bg={colors.sage} onPress={() => router.push('/(tabs)/progress')} />
-          <StatCard label="Rest" value={health.rest} unit="/100" bg={colors.lavender} onPress={() => router.push('/(tabs)/progress')} />
-          <StatCard label="Streak" value={health.streakDays} unit={health.streakDays === 1 ? 'day' : 'days'} bg={colors.peach} onPress={() => router.push('/(tabs)/progress')} />
+        <View style={{ alignItems: 'flex-end', justifyContent: 'space-between' }}>
+          <View style={st.speech}>
+            <Text style={[type.small, { color: colors.ink }]}>{say}</Text>
+          </View>
+          <Duck look={health.mood} size={105} />
         </View>
+      </Pressable>
+
+      {health.mood === 'sick' ? (
+        <View style={st.help}>
+          <View style={{ flexDirection: 'row', gap: 10, marginBottom: 12 }}>
+            <Badge icon="plus" size={26} bg={colors.white} />
+            <Text style={[type.small, { flex: 1, color: colors.ink }]}>
+              <Text style={{ fontFamily: font.semibold }}>Help your duck. </Text>
+              Stay off blocked apps in your {nextBlock ? formatMinute(nextBlock.startMinute) : 'next'} focus block to get it back to Okay.
+            </Text>
+          </View>
+          <Button label="Change blocked apps" small onPress={() => router.push('/settings/blocked')} />
+        </View>
+      ) : null}
+
+      <FocusControl />
+
+      {/* scores */}
+      <View style={st.grid}>
+        <StatCard icon="target" label="Focus" value={`${health.focus}`} unit="/100" onPress={() => router.push('/home/focus')} />
+        <StatCard icon="moon" label="Rest" value={`${health.rest}`} unit="/100" onPress={() => router.push('/home/rest')} />
+        <StatCard icon="zap" label="Streak" value={`${health.streakDays}`} unit={health.streakDays === 1 ? 'day' : 'days'} onPress={() => router.push('/home/streak')} />
+        <StatCard icon="bar-chart-2" label="This week" onPress={() => router.push('/(tabs)/progress')}>
+          <Text style={[type.stat, { fontSize: 24, lineHeight: 28 }]}>{`${change >= 0 ? '+' : ''}${change}%`}</Text>
+          <Text style={[type.small, { fontSize: 11, marginBottom: 4 }]}>{change >= 0 ? 'more focus' : 'less focus'}</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 3, height: 22 }}>
+            {week.slice(7).map((m, i) => (
+              <View key={i} style={{ width: 6, height: Math.max(5, (m / maxDay) * 22), borderRadius: 3, backgroundColor: m ? colors.indigo : 'transparent', borderWidth: m ? 0 : 1, borderColor: colors.inkMuted }} />
+            ))}
+          </View>
+        </StatCard>
       </View>
+
+      <DailyLine />
     </ScrollView>
   );
 }
 
-/* ---------- Focus session control ---------- */
-
-function FocusCard({ blockEnd }: { blockEnd?: string }) {
-  const { state, actions } = useBubble();
-  const s = state.activeSession;
-  const paused = s?.pausedUntil && new Date(s.pausedUntil) > new Date();
-
-  let title: string;
-  let sub: string;
-  let buttons: React.ReactNode;
-
-  if (s) {
-    const elapsed = Math.round((Date.now() - new Date(s.start).getTime()) / 60_000);
-    title = paused ? 'Focus paused' : 'Focusing now';
-    sub = paused
-      ? `Blocked apps are open until ${new Date(s.pausedUntil!).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`
-      : `${formatDuration(elapsed)} of ${formatDuration(s.plannedMinutes)} · blocked apps are off-limits`;
-    buttons = (
-      <>
-        {paused ? (
-          <SmallButton label="Resume" onPress={actions.resumeSession} />
-        ) : (
-          <SmallButton label="Pause 15 min" onPress={() => actions.pauseSession(15)} />
-        )}
-        <SmallButton label="End" dark onPress={actions.endSession} />
-      </>
-    );
-  } else if (blockEnd) {
-    title = 'Focus hours are on';
-    sub = `Blocking until ${blockEnd}`;
-    buttons = <SmallButton label="Start a session" dark onPress={() => actions.startSession(50)} />;
-  } else {
-    title = 'Ready to focus?';
-    sub = 'Start a 50-minute session any time.';
-    buttons = <SmallButton label="Start focus" dark onPress={() => actions.startSession(50)} />;
-  }
-
+/** "Today's nudge" from the ZenQuotes API, with loading and offline states. */
+function DailyLine() {
+  const [quote, setQuote] = useState<Quote | null>(null);
+  const [failed, setFailed] = useState(false);
+  const load = () => {
+    setFailed(false);
+    setQuote(null);
+    getDailyQuote()
+      .then(setQuote)
+      .catch(() => {
+        setFailed(true);
+        setQuote(fallbackQuote());
+      });
+  };
+  useEffect(load, []);
   return (
-    <View style={st.focus}>
-      <View style={{ flex: 1 }}>
-        <Text style={type.label}>{title}</Text>
-        <Text style={[type.caption, { marginTop: 2 }]}>{sub}</Text>
+    <View style={st.quote} accessibilityLiveRegion="polite">
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+        <Badge icon="message-circle" size={26} bg={colors.white} />
+        <Text style={[type.label, { fontFamily: font.semibold, flex: 1 }]}>Today's nudge</Text>
+        {failed ? (
+          <Pressable onPress={load} accessibilityRole="button" accessibilityLabel="Try loading today's nudge again" hitSlop={8}>
+            <Feather name="refresh-cw" size={15} color={colors.ink} />
+          </Pressable>
+        ) : null}
       </View>
-      <View style={{ flexDirection: 'row', gap: 8 }}>{buttons}</View>
+      {quote ? (
+        <>
+          <Text style={[type.body, { color: colors.ink }]}>“{quote.text}”</Text>
+          <Text style={[type.small, { fontSize: 12, marginTop: 4 }]}>
+            {quote.fromApi ? `— ${quote.author}` : failed ? 'Offline — showing one of your duck’s own lines' : `— ${quote.author}`}
+          </Text>
+        </>
+      ) : (
+        <ActivityIndicator color={colors.ink} style={{ alignSelf: 'flex-start' }} />
+      )}
     </View>
   );
 }
 
-function SmallButton({ label, onPress, dark }: { label: string; onPress: () => void; dark?: boolean }) {
+function StatCard({ icon, label, value, unit, onPress, children }: { icon: IconName; label: string; value?: string; unit?: string; onPress: () => void; children?: React.ReactNode }) {
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" style={[st.small, dark && { backgroundColor: colors.ink }]}>
-      <Text style={{ color: dark ? colors.white : colors.ink, fontWeight: '600', fontSize: 14 }}>{label}</Text>
-    </Pressable>
-  );
-}
-
-/* ---------- Stat card ---------- */
-
-function StatCard({ label, value, unit, bg, onPress }: { label: string; value: number; unit: string; bg: string; onPress: () => void }) {
-  return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${label}: ${value} ${unit}`} style={[st.card, { backgroundColor: bg }]}>
-      <Text style={type.label}>{label}</Text>
-      <View style={st.cardBottom}>
-        <Text style={type.stat}>
-          {value}
-          <Text style={[type.caption, { color: colors.inkSoft }]}> {unit}</Text>
-        </Text>
-        <View style={st.cardArrow}>
-          <Feather name="arrow-up-right" size={16} color={colors.ink} />
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={value ? `${label}: ${value} ${unit}` : label} style={({ pressed }) => [st.card, pressed && { backgroundColor: colors.cardPressed }]}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <Badge icon={icon} size={28} />
+        <Text style={[type.label, { fontFamily: font.semibold }]}>{label}</Text>
+      </View>
+      <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' }}>
+        <View>
+          {children ?? (
+            <Text style={type.stat}>
+              {value}
+              <Text style={[type.small, { fontSize: 12 }]}> {unit}</Text>
+            </Text>
+          )}
+        </View>
+        <View style={st.arrow}>
+          <Feather name="arrow-up-right" size={15} color={colors.ink} />
         </View>
       </View>
     </Pressable>
   );
 }
 
+/** Start / pause / end a focus session any time (HE #33, #57). */
+function FocusControl() {
+  const { state, actions } = useBubble();
+  const [earned, setEarned] = useState<number | null>(null);
+  const s = state.activeSession;
+  if (!s) {
+    return (
+      <View style={st.focusRow}>
+        <Badge icon={earned !== null ? 'award' : 'play'} size={28} />
+        <Text style={[type.label, { flex: 1, fontSize: 14 }]} accessibilityLiveRegion="polite">
+          {earned !== null ? (earned > 0 ? `Nice! +${earned} coins for your duck` : 'Session saved. 10+ minutes earns coins.') : 'Start a focus session'}
+        </Text>
+        <Button
+          label="Start"
+          small
+          onPress={() => {
+            setEarned(null);
+            actions.startSession(50);
+          }}
+        />
+      </View>
+    );
+  }
+  const paused = !!s.pausedUntil && new Date(s.pausedUntil) > new Date();
+  const elapsed = Math.round((Date.now() - new Date(s.start).getTime()) / 60_000);
+  return (
+    <View style={st.focusRow}>
+      <Badge icon={paused ? 'pause' : 'target'} size={28} />
+      <View style={{ flex: 1 }}>
+        <Text style={[type.label, { fontSize: 14 }]}>{paused ? 'Focus paused' : 'Focusing'}</Text>
+        <Text style={[type.small, { fontSize: 12 }]}>
+          {formatDuration(elapsed)} of {formatDuration(s.plannedMinutes)}
+        </Text>
+      </View>
+      <Button label={paused ? 'Resume' : 'Pause 15m'} kind="white" small onPress={paused ? actions.resumeSession : () => actions.pauseSession(15)} />
+      <Button label="End" small onPress={() => setEarned(actions.endSession())} />
+    </View>
+  );
+}
+
 const st = StyleSheet.create({
-  hero: {
-    backgroundColor: colors.hero,
-    borderBottomLeftRadius: 36,
-    borderBottomRightRadius: 36,
-    paddingHorizontal: 20,
-    paddingBottom: 20,
-  },
-  heroTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  badge: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 6, borderRadius: radius.pill },
-  badgeText: { fontSize: 12, fontWeight: '600', color: colors.ink },
-  heroBody: { flexDirection: 'row', alignItems: 'center', marginTop: 20, marginBottom: 18 },
-  quote: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.surface,
-    borderRadius: radius.pill,
-    paddingLeft: 18,
-    paddingRight: 6,
-    paddingVertical: 6,
-  },
-  arrow: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center' },
-  section: { paddingHorizontal: 20, paddingTop: 20 },
-  focus: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    backgroundColor: colors.surface,
-    borderRadius: radius.md,
-    padding: 14,
-    marginBottom: 20,
-  },
-  small: { paddingHorizontal: 14, paddingVertical: 10, borderRadius: radius.pill, backgroundColor: colors.bg },
-  todayHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
+  hero: { flexDirection: 'row', backgroundColor: colors.butter, borderRadius: radius.lg, padding: 18, height: 200, marginBottom: 12, overflow: 'hidden' },
+  moodTag: { alignSelf: 'flex-start', backgroundColor: colors.white, borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 4, marginTop: 4 },
+  seeWhy: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.white, borderRadius: radius.pill, paddingHorizontal: 16, paddingVertical: 9 },
+  speech: { maxWidth: 140, backgroundColor: colors.white, borderRadius: 14, paddingHorizontal: 11, paddingVertical: 8 },
+  help: { backgroundColor: colors.butter, borderRadius: radius.md, padding: 14, marginBottom: 12 },
+  quote: { backgroundColor: colors.lavender, borderRadius: radius.md, padding: 14, marginTop: 12 },
+  focusRow: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.card, borderRadius: radius.md, padding: 12, marginBottom: 12 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 12 },
-  card: { width: '48.5%', height: 150, borderRadius: radius.lg, padding: 16, justifyContent: 'space-between' },
-  cardBottom: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' },
-  cardArrow: { width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(0,0,0,0.07)', alignItems: 'center', justifyContent: 'center' },
+  card: { width: '48.5%', height: 128, backgroundColor: colors.card, borderRadius: radius.md, padding: 14, justifyContent: 'space-between' },
+  arrow: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center' },
 });

@@ -1,72 +1,46 @@
-// Floating pill tab bar from the new design: four round buttons on a white pill,
-// the active one filled dark. Shown on every main tab, including Settings and
-// My Duck (HE #51: the old prototype hid it there).
-
+// Bottom tab bar from the Figma: white bar, icon + label, active tab bold with a dot.
+// Expo SDK 58 tab bars get `emitter` + `navigateToTab` (no `navigation` prop).
 import { Feather } from '@expo/vector-icons';
-import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
-import { Pressable, StyleSheet, View } from 'react-native';
+import type { BottomTabBarProps } from 'expo-router/js-tabs';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { colors, radius } from '../theme';
+import { colors, font } from '../theme';
 
-const ICONS: Record<string, keyof typeof Feather.glyphMap> = {
-  index: 'home',
-  progress: 'bar-chart-2',
-  duck: 'cloud',
-  settings: 'sliders',
+const TABS: Record<string, { icon: keyof typeof Feather.glyphMap; label: string }> = {
+  index: { icon: 'home', label: 'Home' },
+  progress: { icon: 'bar-chart-2', label: 'Progress' },
+  duck: { icon: 'cloud', label: 'My duck' },
+  settings: { icon: 'sliders', label: 'Settings' },
 };
 
-export const TAB_BAR_SPACE = 110; // bottom padding screens need so content isn't hidden
+export const TAB_BAR_SPACE = 24; // the bar takes its own space; screens just need a little breathing room
 
-export default function TabBar({ state, descriptors, navigation }: BottomTabBarProps) {
+export default function TabBar({ state, emitter, navigateToTab }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
   return (
-    <View pointerEvents="box-none" style={[st.wrap, { bottom: Math.max(insets.bottom, 12) }]}>
-      <View style={st.pill}>
-        {state.routes.map((route, index) => {
-          const focused = state.index === index;
-          const { options } = descriptors[route.key];
-          const onPress = () => {
-            const e = navigation.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
-            if (!focused && !e.defaultPrevented) navigation.navigate(route.name);
-          };
-          return (
-            <Pressable
-              key={route.key}
-              onPress={onPress}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: focused }}
-              accessibilityLabel={options.title ?? route.name}
-              style={[st.btn, focused && { backgroundColor: colors.ink }]}
-            >
-              <Feather name={ICONS[route.name] ?? 'circle'} size={20} color={focused ? colors.white : colors.ink} />
-            </Pressable>
-          );
-        })}
-      </View>
+    <View style={[st.bar, { paddingBottom: Math.max(insets.bottom, 10) }]}>
+      {state.routes.map((route, index) => {
+        const focused = state.index === index;
+        const tab = TABS[route.name] ?? { icon: 'circle', label: route.name };
+        const onPress = () => {
+          const e = emitter.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
+          if (!focused && !e.defaultPrevented) navigateToTab(route.key);
+        };
+        return (
+          <Pressable key={route.key} onPress={onPress} accessibilityRole="tab" accessibilityState={{ selected: focused }} accessibilityLabel={tab.label} style={st.item}>
+            <Feather name={tab.icon} size={21} color={focused ? colors.ink : colors.inkSoft} />
+            <Text style={[st.label, focused && { color: colors.ink, fontFamily: font.semibold }]}>{tab.label}</Text>
+            <View style={[st.dot, { opacity: focused ? 1 : 0 }]} />
+          </Pressable>
+        );
+      })}
     </View>
   );
 }
 
 const st = StyleSheet.create({
-  wrap: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
-  pill: {
-    flexDirection: 'row',
-    gap: 10,
-    padding: 8,
-    backgroundColor: colors.surface,
-    borderRadius: radius.pill,
-    shadowColor: '#000',
-    shadowOpacity: 0.08,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 6,
-  },
-  btn: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.bg,
-  },
+  bar: { flexDirection: 'row', backgroundColor: colors.white, borderTopWidth: 1, borderTopColor: colors.line, paddingTop: 10 },
+  item: { flex: 1, alignItems: 'center', gap: 3 },
+  label: { fontFamily: font.regular, fontSize: 11, color: colors.inkSoft },
+  dot: { width: 4, height: 4, borderRadius: 2, backgroundColor: colors.ink },
 });

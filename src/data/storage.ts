@@ -2,17 +2,35 @@
 // Install once:  npx expo install @react-native-async-storage/async-storage
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { BubbleState, FocusSettings } from './types';
+import { BubbleState, DuckState, FocusSettings, SyncState } from './types';
 import { sampleSessions } from './sampleData';
 
-const KEY = 'bubble/state/v1';
+const KEY = 'bubble/state/v2'; // v2 = hi-fi Figma data
 
 export const DEFAULT_SETTINGS: FocusSettings = {
   blockedAppIds: [],
-  allowedAppIds: ['phone', 'messages'],
+  allowedAppIds: [],
   allowedContactIds: [],
-  focusBlocks: [],
+  focusBlocks: [{ id: 'b-default', days: [1, 2, 3, 4, 5], startMinute: 540, endMinute: 720 }], // Mon–Fri 9–12, as in the Figma
   useCalendar: false,
+  blockingEnabled: true,
+  calendarIds: [],
+};
+
+export const DEFAULT_DUCK: DuckState = {
+  name: 'Bubble',
+  connection: 'unpaired',
+  accessories: [],
+  coins: 70,
+  owned: ['bg-blue', 'bg-yellow', 'hat-party', 'outfit-dress', 'acc-sunglasses'],
+  wearing: { background: 'bg-yellow' },
+};
+
+export const CLEAN_SYNC: SyncState = {
+  dirty: { profile: false, settings: false, duck: false },
+  unsyncedSessionIds: [],
+  lastSyncedAt: null,
+  error: null,
 };
 
 export function initialState(): BubbleState {
@@ -21,9 +39,10 @@ export function initialState(): BubbleState {
     user: null,
     onboardingComplete: false,
     settings: DEFAULT_SETTINGS,
-    duck: { name: 'Bubble', connection: 'unpaired', accessories: [] },
+    duck: DEFAULT_DUCK,
     sessions: sampleSessions(), // hard-coded history so Task 3 has data to show
     activeSession: null,
+    sync: CLEAN_SYNC,
   };
 }
 
@@ -32,7 +51,9 @@ export async function loadState(): Promise<BubbleState> {
     const raw = await AsyncStorage.getItem(KEY);
     if (!raw) return initialState();
     const parsed = JSON.parse(raw) as BubbleState;
-    return parsed.version === 1 ? parsed : initialState();
+    if (parsed.version !== 1) return initialState();
+    // fill in settings added after this phone first saved
+    return { ...parsed, settings: { ...DEFAULT_SETTINGS, ...parsed.settings }, duck: { ...DEFAULT_DUCK, ...parsed.duck }, sync: { ...CLEAN_SYNC, ...parsed.sync } };
   } catch {
     return initialState();
   }
