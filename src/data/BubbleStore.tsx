@@ -11,7 +11,7 @@
 
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
-import { BubbleState, DayOfWeek, DuckHealth, FocusBlock, FocusSession, FocusSettings, ItemCategory } from './types';
+import { BubbleState, DayOfWeek, DuckHealth, FocusBlock, FocusSession, FocusSettings, ItemCategory, SyncState } from './types';
 import { CLEAN_SYNC, DEFAULT_DUCK, DEFAULT_SETTINGS, initialState, loadState, resetState, saveState } from './storage';
 import { pullAll, pushChanges } from './cloud';
 import { cloudEnabled, supabase } from './supabase';
@@ -116,6 +116,10 @@ interface BubbleContextValue {
   actions: BubbleActions;
 }
 
+export function hasPendingSync(sync: SyncState): boolean {
+  return Object.values(sync.dirty).some(Boolean) || sync.unsyncedSessionIds.length > 0;
+}
+
 const BubbleContext = createContext<BubbleContextValue | null>(null);
 
 function errMsg(e: unknown) {
@@ -166,17 +170,30 @@ export function BubbleProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   /** Push dirty data. Safe to call any time; only one push runs at once. */
-  const flush = useCallback(async () => {
+  const flush = useCallback(async (manual = false) => {
     const s = stateRef.current;
-    const pending = s.sync.dirty.profile || s.sync.dirty.settings || s.sync.dirty.duck || s.sync.unsyncedSessionIds.length > 0;
-    if (!cloudEnabled || !s.user?.cloud || !pending || flushing.current) return;
+    const pending = hasPendingSync(s.sync);
+    if (!supabase || !s.user?.cloud || (!pending && !manual) || flushing.current) return;
     flushing.current = true;
     setSyncing(true);
     const sentIds = s.sync.unsyncedSessionIds;
-    const result = await pushChanges(s);
+    let result: SyncState;
+    try {
+      if (pending) {
+        result = await pushChanges(s);
+      } else {
+        const { error } = await supabase.from('settings').select('user_id').eq('user_id', s.user.id).maybeSingle();
+        if (error) throw error;
+        result = { ...s.sync, error: null, lastSyncedAt: new Date().toISOString() };
+      }
+    } catch (error) {
+      result = { ...s.sync, error: errMsg(error) };
+    }
     flushing.current = false;
     setSyncing(false);
     setState((prev) => {
+      if (prev.user?.id !== s.user?.id || !prev.user?.cloud) return prev;
+      if (result.error && result.error === prev.sync.error) return prev;
       // Keep anything that changed while the push was in flight.
       const changedSince = prev.sync !== s.sync;
       const next: BubbleState = changedSince
@@ -195,7 +212,7 @@ export function BubbleProvider({ children }: { children: React.ReactNode }) {
   // Push shortly after each change, and retry on the minute tick / app foreground.
   useEffect(() => {
     if (!ready) return;
-    const t = setTimeout(flush, 800);
+    const t = setTimeout(() => void flush(), 800);
     return () => clearTimeout(t);
   }, [ready, state.sync, tick, flush]);
 
@@ -314,7 +331,7 @@ export function BubbleProvider({ children }: { children: React.ReactNode }) {
         return true;
       },
       wearItem: (category, id) => setDuck((d) => ({ ...d, wearing: { ...d.wearing, [category]: id } })),
-      syncNow: flush,
+      syncNow: () => flush(true),
       resetAll: async () => {
         if (supabase) await supabase.auth.signOut().catch(() => {});
         setState(await resetState());

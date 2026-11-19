@@ -57,3 +57,6 @@ drop policy if exists "own duck" on public.ducks;
 create policy "own duck" on public.ducks for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
 drop policy if exists "own sessions" on public.sessions;
 create policy "own sessions" on public.sessions for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
+-- New Supabase projects require explicit grants for Data API access.
+grant select, insert, update on table public.profiles, public.settings, public.ducks, public.sessions to authenticated;

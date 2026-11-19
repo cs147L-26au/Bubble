@@ -1,12 +1,11 @@
 // Flow 10 · Settings, as in the Figma. Log out asks first.
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { ScrollView, Text } from 'react-native';
+import { ActivityIndicator, ScrollView, Text } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { TAB_BAR_SPACE } from '../../components/TabBar';
 import { Badge, Button, Chevron, Dialog, Group, Row, Title } from '../../components/ui';
-import { ActivityIndicator } from 'react-native';
-import { useBubble } from '../../data/BubbleStore';
+import { hasPendingSync, useBubble } from '../../data/BubbleStore';
 import { appName, contactName } from '../../data/sampleData';
 import { colors, type } from '../../theme';
 
@@ -18,6 +17,14 @@ export default function Settings() {
   const s = state.settings;
   const people = s.allowedContactIds.map(contactName).join(', ') || 'No one yet';
   const apps = s.allowedAppIds.map(appName).join(', ') || 'None yet';
+  const pending = hasPendingSync(state.sync);
+  const syncStatus = !cloud ? 'Saved on this phone'
+    : !state.user?.cloud ? 'Not signed in to sync'
+    : syncing ? 'Syncing…'
+    : state.sync.error ? 'Couldn’t sync'
+    : pending ? 'Changes waiting to sync'
+    : state.sync.lastSyncedAt ? 'Synced to your account'
+    : 'Ready to sync';
 
   return (
     <ScrollView style={{ flex: 1, backgroundColor: colors.bg }} contentContainerStyle={{ paddingHorizontal: 22, paddingTop: insets.top + 14, paddingBottom: TAB_BAR_SPACE }}>
@@ -41,8 +48,8 @@ export default function Settings() {
         <Row left={<Badge icon="mail" size={28} />} label={state.user?.email ?? 'you@email.com'} right={<Button label="Log out" kind="white" small onPress={() => setLogout(true)} />} />
         <Row
           left={<Badge icon={!cloud || !state.user?.cloud ? 'smartphone' : state.sync.error ? 'cloud-off' : 'cloud'} size={28} />}
-          label={!cloud ? 'Saved on this phone' : !state.user?.cloud ? 'Not signed in to sync' : state.sync.error ? "Couldn't sync — will retry" : 'Synced to your account'}
-          sub={syncText(state.sync, cloud, !!state.user?.cloud)}
+          label={syncStatus}
+          sub={syncText(state.sync, cloud, !!state.user?.cloud, pending, syncing)}
           right={syncing ? <ActivityIndicator color={colors.ink} /> : cloud && state.user?.cloud ? <Button label="Sync now" kind="white" small onPress={actions.syncNow} /> : undefined}
         />
       </Group>
@@ -66,10 +73,12 @@ export default function Settings() {
 
 const Section = ({ title }: { title: string }) => <Text style={[type.caption, { marginBottom: 8, marginTop: 4 }]}>{title}</Text>;
 
-function syncText(sync: { lastSyncedAt: string | null; error: string | null }, cloud: boolean, signedIn: boolean) {
+function syncText(sync: { lastSyncedAt: string | null; error: string | null }, cloud: boolean, signedIn: boolean, pending: boolean, syncing: boolean) {
   if (!cloud) return 'Add Supabase keys to .env to sync across devices';
   if (!signedIn) return 'Log out and log in again to turn on sync';
+  if (syncing) return pending ? 'Uploading changes to your account' : 'Checking your connection to Supabase';
   if (sync.error) return sync.error;
+  if (pending) return 'Saved on this phone. Waiting to upload.';
   if (!sync.lastSyncedAt) return 'Waiting for the first sync';
   const mins = Math.round((Date.now() - new Date(sync.lastSyncedAt).getTime()) / 60000);
   return mins < 1 ? 'Last synced just now' : `Last synced ${mins} min ago`;
