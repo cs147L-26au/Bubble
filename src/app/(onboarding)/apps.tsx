@@ -1,7 +1,8 @@
 // Step 3 · Apps that get through. Notification permission is asked when you continue.
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Badge, Button, Check, Dialog, Group, IconName, Row, Screen, StepHeader, Title } from '../../components/ui';
+import AppIcon from '../../components/AppIcon';
+import { Button, Check, Dialog, Group, Row, Screen, StepHeader, Title } from '../../components/ui';
 import { useBubble } from '../../data/BubbleStore';
 import { ESSENTIAL } from '../../data/sampleData';
 
@@ -25,7 +26,7 @@ export default function Apps() {
               key={a.id}
               role="checkbox"
               selected={on}
-              left={<Badge icon={(a.icon ?? 'bell') as IconName} size={28} />}
+              left={<AppIcon id={a.id} />}
               label={a.id === 'phone' ? 'Phone' : a.name}
               right={<Check on={on} />}
               onPress={() => setIds((x) => (on ? x.filter((y) => y !== a.id) : [...x, a.id]))}

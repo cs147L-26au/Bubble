@@ -2,11 +2,10 @@
 // when the app has Supabase keys; local-only otherwise. Errors are shown on the screen (HE #9).
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, Text, View } from 'react-native';
-import Duck from '../../components/Duck';
-import { Button, Field, Note, Screen, StepHeader, Title } from '../../components/ui';
+import { Text, View } from 'react-native';
+import { Button, Field, Note, RoundButton, Screen, StepHeader, Title } from '../../components/ui';
 import { useBubble } from '../../data/BubbleStore';
-import { colors, font, type } from '../../theme';
+import { colors, type } from '../../theme';
 
 const nameFromEmail = (email: string) => {
   const raw = email.split('@')[0].split(/[._-]/)[0] || 'there';
@@ -26,15 +25,19 @@ export default function Account() {
   const valid = emailOk && password.length >= 6;
 
   const submit = async () => {
+    if (!valid || busy) return;
     setBusy(true);
     setError(null);
     const e = email.trim();
-    const res = login ? await actions.signIn(e, password) : await actions.signUp(nameFromEmail(e), e, password);
-    setBusy(false);
-    if (!res.ok) return setError(res.error);
-    if (res.needsConfirmation) return setCheckEmail(true);
-    if (login && res.onboarded) router.replace('/(tabs)');
-    else router.push('/(onboarding)/start');
+    try {
+      const res = login ? await actions.signIn(e, password) : await actions.signUp(nameFromEmail(e), e, password);
+      if (!res.ok) return setError(res.error);
+      if (res.needsConfirmation) return setCheckEmail(true);
+      if (login && res.onboarded) router.replace('/(tabs)');
+      else router.push('/(onboarding)/start');
+    } finally {
+      setBusy(false);
+    }
   };
 
   if (checkEmail) {
@@ -47,37 +50,32 @@ export default function Account() {
   }
 
   return (
-    <Screen
-      footer={
-        <Button label={busy ? (login ? 'Logging in…' : 'Creating account…') : login ? 'Log In' : 'Continue'} onPress={submit} disabled={!valid || busy} />
-      }
-    >
-      <StepHeader />
-      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-        <View style={{ flex: 1 }}>
-          {login ? (
-            <Title title="Welcome back" highlight="back" subtitle="Your duck is glad to see you." />
-          ) : (
-            <Title title="Create your account" highlight="account" subtitle="Make room for the things that matter." />
-          )}
-        </View>
-        {login ? <Duck size={64} /> : null}
-      </View>
-      <Field label="Email" value={email} onChangeText={setEmail} placeholder="alex@example.com" keyboardType="email-address" autoCapitalize="none" autoComplete="email" />
-      <Field label="Password" value={password} onChangeText={setPassword} placeholder="At least 6 characters" secureTextEntry autoComplete={login ? 'password' : 'new-password'} />
-      {email.length > 3 && !emailOk ? <Text style={[type.small, { color: colors.danger, marginTop: -8, marginBottom: 8 }]}>Enter an email like alex@example.com</Text> : null}
-      {error ? (
-        <Text style={[type.small, { color: colors.danger, marginBottom: 10 }]} accessibilityLiveRegion="polite">
-          {error}
-        </Text>
-      ) : null}
-      {busy ? <ActivityIndicator color={colors.ink} style={{ marginBottom: 10 }} /> : null}
+    <Screen style={{ paddingHorizontal: 20, gap: 24 }}>
+      <RoundButton icon="chevron-left" label="Back" size={44} onPress={() => router.back()} />
       {login ? (
-        <Pressable onPress={() => router.push('/(onboarding)/forgot')} accessibilityRole="link" hitSlop={8}>
-          <Text style={{ fontFamily: font.medium, fontSize: 14, color: colors.ink, textDecorationLine: 'underline' }}>Forgot your password?</Text>
-        </Pressable>
-      ) : null}
-      {!cloud ? <Note icon="wifi-off">Offline demo mode: no server keys, so your account is saved on this phone only.</Note> : null}
+        <Title centered title="Welcome back" highlight="back" subtitle="Your duck is glad to see you." />
+      ) : (
+        <Title centered title="Create your account" highlight="account" subtitle="Make room for the things that matter." />
+      )}
+      <View style={{ gap: 14 }}>
+        <Field compact label="Email" value={email} onChangeText={setEmail} placeholder="alex@example.com" keyboardType="email-address" autoCapitalize="none" autoComplete="email" />
+        <Field compact label="Password" value={password} onChangeText={setPassword} placeholder="At least 6 characters" secureTextEntry autoComplete={login ? 'password' : 'new-password'} />
+        {email.length > 3 && !emailOk ? <Text style={[type.small, { color: colors.danger }]}>Enter an email like alex@example.com</Text> : null}
+        {error ? <Text style={[type.small, { color: colors.danger }]} accessibilityLiveRegion="polite">{error}</Text> : null}
+      </View>
+      <View style={{ gap: 8 }}>
+        <Button label={busy ? (login ? 'Logging in…' : 'Creating account…') : login ? 'Log In' : 'Create Account'} onPress={submit} disabled={!valid || busy} />
+        {login ? (
+          <Button label="Forgot Password?" kind="text" disabled={busy} onPress={() => router.push({ pathname: '/(onboarding)/forgot', params: { email: email.trim() } })} />
+        ) : (
+          <Button label="Already have an account? Log In" kind="text" disabled={busy} onPress={() => {
+            setError(null);
+            setPassword('');
+            router.setParams({ mode: 'login' });
+          }} />
+        )}
+      </View>
+      {!cloud ? <Note icon="wifi-off">Offline demo mode: your account is saved on this phone only.</Note> : null}
     </Screen>
   );
 }

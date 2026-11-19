@@ -25,7 +25,15 @@ function uid(prefix: string) {
 export function currentBlock(blocks: FocusBlock[], now = new Date()): FocusBlock | undefined {
   const day = now.getDay() as DayOfWeek;
   const minute = now.getHours() * 60 + now.getMinutes();
-  return blocks.find((b) => b.days.includes(day) && minute >= b.startMinute && minute < b.endMinute);
+  const yesterday = ((day + 6) % 7) as DayOfWeek;
+  return blocks.find((block) => {
+    const { days, startMinute, endMinute } = block;
+    if (endMinute >= startMinute) {
+      return days.includes(day) && minute >= startMinute && minute < endMinute;
+    }
+    return (days.includes(day) && minute >= startMinute) ||
+      (days.includes(yesterday) && minute < endMinute);
+  });
 }
 
 /** Minutes focused today, from logged sessions. */
@@ -74,7 +82,7 @@ interface BubbleActions {
   // Onboarding + settings
   setDuckConnection(c: 'unpaired' | 'pairing' | 'paired'): void;
   completeOnboarding(): void;
-  setBlockedApps(ids: string[]): void;
+  setBlockedApps(ids: string[], blockingEnabled?: boolean): void;
   setAllowedApps(ids: string[]): void;
   setAllowedContacts(ids: string[]): void;
   setFocusBlocks(blocks: FocusBlock[]): void;
@@ -242,9 +250,13 @@ export function BubbleProvider({ children }: { children: React.ReactNode }) {
         }
       },
       resetPassword: async (email) => {
-        if (!supabase) return { ok: true };
-        const { error } = await supabase.auth.resetPasswordForEmail(email);
-        return error ? { ok: false, error: error.message } : { ok: true };
+        if (!supabase) return { ok: false, error: 'Password reset is available for cloud accounts only.' };
+        try {
+          const { error } = await supabase.auth.resetPasswordForEmail(email);
+          return error ? { ok: false, error: error.message } : { ok: true };
+        } catch (e) {
+          return { ok: false, error: `Couldn't send the reset email. ${errMsg(e)}` };
+        }
       },
       signOut: async () => {
         await flush(); // try to save anything pending first
@@ -255,7 +267,7 @@ export function BubbleProvider({ children }: { children: React.ReactNode }) {
         update((s) => ({ ...s, user: { id: uid('user'), name, email, createdAt: new Date().toISOString() } }), { profile: true }),
       setDuckConnection: (c) => setDuck((d) => ({ ...d, connection: c })),
       completeOnboarding: () => update((s) => ({ ...s, onboardingComplete: true }), { profile: true, settings: true, duck: true }),
-      setBlockedApps: (ids) => setSettings({ blockedAppIds: ids }),
+      setBlockedApps: (ids, blockingEnabled) => setSettings({ blockedAppIds: ids, ...(blockingEnabled === undefined ? {} : { blockingEnabled }) }),
       setAllowedApps: (ids) => setSettings({ allowedAppIds: ids }),
       setAllowedContacts: (ids) => setSettings({ allowedContactIds: ids }),
       setFocusBlocks: (blocks) => setSettings({ focusBlocks: blocks }),

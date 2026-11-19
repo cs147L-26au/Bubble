@@ -13,7 +13,7 @@ export const DEFAULT_SETTINGS: FocusSettings = {
   allowedContactIds: [],
   focusBlocks: [{ id: 'b-default', days: [1, 2, 3, 4, 5], startMinute: 540, endMinute: 720 }], // Mon–Fri 9–12, as in the Figma
   useCalendar: false,
-  blockingEnabled: true,
+  blockingEnabled: false,
   calendarIds: [],
 };
 

@@ -10,7 +10,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Duck from '../../components/Duck';
 import { TAB_BAR_SPACE } from '../../components/TabBar';
-import { Badge, Bubbles, Button, IconName, RoundButton, Title } from '../../components/ui';
+import { Badge, Button, IconName, RoundButton, Title } from '../../components/ui';
 import { dailyFocus, focusedMinutesToday, useBubble } from '../../data/BubbleStore';
 import { formatDuration, formatMinute, greeting } from '../../data/format';
 import { fallbackQuote, getDailyQuote, Quote } from '../../data/quotes';
@@ -64,7 +64,6 @@ export default function Home() {
 
       {/* duck health */}
       <Pressable onPress={() => router.push('/home/health')} accessibilityRole="button" accessibilityLabel={`Duck health ${health.score} out of 100, ${health.mood}. See why`} style={[st.hero, health.mood === 'sick' && { backgroundColor: colors.card }]}>
-        <Bubbles />
         <View style={{ flex: 1, justifyContent: 'space-between' }}>
           <View>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>

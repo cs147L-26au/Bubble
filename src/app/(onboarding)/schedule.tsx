@@ -1,116 +1,192 @@
-// Step 2 · Blocking times: tap hours on a weekly grid (as in the Figma), then confirm.
+import DateTimePicker from '@react-native-community/datetimepicker';
 import { useRouter } from 'expo-router';
-import { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Button, Dialog, Screen, StepHeader, Title, useInSettings } from '../../components/ui';
+import { useState } from 'react';
+import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Badge, Button, Chevron, Group, Row, Screen, StepHeader, Title, useInSettings } from '../../components/ui';
 import { useBubble } from '../../data/BubbleStore';
+import { DAY_NAME, formatDays, formatMinute } from '../../data/format';
 import { DayOfWeek, FocusBlock } from '../../data/types';
-import { colors, font, type } from '../../theme';
+import { colors, radius, type } from '../../theme';
 
-const DAYS: { d: DayOfWeek; label: string }[] = [
-  { d: 1, label: 'Mon' }, { d: 2, label: 'Tue' }, { d: 3, label: 'Wed' }, { d: 4, label: 'Thu' },
-  { d: 5, label: 'Fri' }, { d: 6, label: 'Sat' }, { d: 0, label: 'Sun' },
-];
-const HOURS = [9, 10, 11, 12, 13, 14, 15, 16, 17];
-const hourLabel = (h: number) => `${h % 12 === 0 ? 12 : h % 12} ${h < 12 ? 'AM' : 'PM'}`;
-const key = (d: number, h: number) => `${d}-${h}`;
+const WEEKDAYS: DayOfWeek[] = [1, 2, 3, 4, 5];
+const DAYS: DayOfWeek[] = [...WEEKDAYS, 6, 0];
+const HOURS = [12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
 
-function cellsFromBlocks(blocks: FocusBlock[]): Set<string> {
-  const s = new Set<string>();
-  for (const b of blocks) for (const d of b.days) for (const h of HOURS) if (h * 60 >= b.startMinute && h * 60 < b.endMinute) s.add(key(d, h));
-  return s;
-}
-function blocksFromCells(cells: Set<string>): FocusBlock[] {
-  const out: FocusBlock[] = [];
-  for (const { d } of DAYS) {
-    let start: number | null = null;
-    for (const h of [...HOURS, 99]) {
-      const on = cells.has(key(d, h));
-      if (on && start === null) start = h;
-      if (!on && start !== null) {
-        out.push({ id: `b-${d}-${start}`, days: [d], startMinute: start * 60, endMinute: h === 99 ? 18 * 60 : h * 60 });
-        start = null;
-      }
-    }
-  }
-  return out;
+type TimeField = 'startMinute' | 'endMinute';
+
+function blockTime(block: FocusBlock) {
+  const overnight = block.endMinute < block.startMinute && block.endMinute !== 0;
+  return `${formatMinute(block.startMinute)} – ${formatMinute(block.endMinute)}${overnight ? ' (next day)' : ''}`;
 }
 
 export default function Schedule() {
   const router = useRouter();
   const { state, actions } = useBubble();
   const inSettings = useInSettings();
-  const initial = useMemo(() => cellsFromBlocks(state.settings.focusBlocks), [state.settings.focusBlocks]);
-  const [cells, setCells] = useState<Set<string>>(initial);
-  const [confirm, setConfirm] = useState(false);
+  const [blocks, setBlocks] = useState(state.settings.focusBlocks);
+  const [draft, setDraft] = useState<FocusBlock | null>(null);
 
-  const toggle = (k: string) =>
-    setCells((prev) => {
-      const next = new Set(prev);
-      next.has(k) ? next.delete(k) : next.add(k);
-      return next;
-    });
-
-  const save = () => {
-    setConfirm(false);
-    actions.setFocusBlocks(blocksFromCells(cells));
+  const next = () => {
     if (inSettings) router.back();
     else router.push('/(onboarding)/people');
   };
 
+  const save = () => {
+    actions.setFocusBlocks(blocks);
+    next();
+  };
+
+  const addBlock = () => setDraft({
+    id: `b-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
+    days: WEEKDAYS,
+    startMinute: 9 * 60,
+    endMinute: 10 * 60,
+  });
+
   return (
-    <Screen footer={<Button label={inSettings ? 'Save' : 'Save Schedule'} onPress={() => setConfirm(true)} disabled={cells.size === 0} />}>
+    <Screen footer={
+      <>
+        <Button label={inSettings ? 'Save schedule' : 'Continue'} onPress={save} disabled={!inSettings && blocks.length === 0} />
+        {!inSettings && blocks.length === 0 ? <Button label="Set up later" kind="text" onPress={save} /> : null}
+      </>
+    }>
       <StepHeader step={inSettings ? undefined : 2} />
-      <Title title="Blocking times" highlight="times" subtitle="Tap a time to choose when Bubble blocks your apps." />
-
-      <View style={st.row}>
-        <Text style={[st.hour, { fontSize: 9 }]}>PST</Text>
-        {DAYS.map((x) => (
-          <Text key={x.d} style={st.dayLabel}>
-            {x.label}
-          </Text>
-        ))}
-      </View>
-      {HOURS.map((h) => (
-        <View key={h} style={st.row}>
-          <Text style={st.hour}>{hourLabel(h)}</Text>
-          {DAYS.map(({ d, label }) => {
-            const on = cells.has(key(d, h));
-            return (
-              <Pressable
-                key={d}
-                onPress={() => toggle(key(d, h))}
-                accessibilityRole="checkbox"
-                accessibilityState={{ checked: on }}
-                accessibilityLabel={`${label} ${hourLabel(h)}`}
-                style={[st.cell, on && st.cellOn]}
-              />
-            );
-          })}
-        </View>
-      ))}
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 10 }}>
-        <View style={[st.cellOn, { width: 14, height: 14, borderRadius: 4, borderWidth: 1.5 }]} />
-        <Text style={[type.small, { fontSize: 12 }]}>Blocked time</Text>
-      </View>
-
-      <Dialog
-        visible={confirm}
-        icon="clock"
-        title="Save your schedule?"
-        body="Bubble will block your selected apps during these hours."
-        confirm="Save"
-        onCancel={() => setConfirm(false)}
-        onConfirm={save}
-      />
+      <Title title="Blocking times" highlight="times" subtitle="Choose when to block apps and which days to repeat." />
+      {blocks.length > 0 ? (
+        <Group>
+          {blocks.map((block) => (
+            <Row key={block.id} left={<Badge icon="clock" size={28} />} label={blockTime(block)} sub={formatDays(block.days)} right={<Chevron />} onPress={() => setDraft(block)} />
+          ))}
+        </Group>
+      ) : null}
+      <Button label="Add time block" kind="secondary" icon="plus" onPress={addBlock} />
+      {draft ? (
+        <BlockEditor
+          initial={draft}
+          onCancel={() => setDraft(null)}
+          onSave={(block) => {
+            setBlocks((current) => current.some((item) => item.id === block.id)
+              ? current.map((item) => item.id === block.id ? block : item)
+              : [...current, block]);
+            setDraft(null);
+          }}
+          onDelete={blocks.some((block) => block.id === draft.id) ? () => {
+            setBlocks((current) => current.filter((item) => item.id !== draft.id));
+            setDraft(null);
+          } : undefined}
+        />
+      ) : null}
     </Screen>
   );
 }
 
+function BlockEditor({ initial, onSave, onDelete, onCancel }: {
+  initial: FocusBlock;
+  onSave: (block: FocusBlock) => void;
+  onDelete?: () => void;
+  onCancel: () => void;
+}) {
+  const [block, setBlock] = useState(initial);
+  const [field, setField] = useState<TimeField | null>(null);
+  const sameTime = block.startMinute === block.endMinute;
+
+  return (
+    <Modal transparent animationType="fade" onRequestClose={onCancel}>
+      <SafeAreaView style={st.overlay}>
+        <View style={st.panel} accessibilityViewIsModal>
+          <ScrollView keyboardShouldPersistTaps="handled" canCancelContentTouches={field === null} contentContainerStyle={st.editor}>
+            <Text accessibilityRole="header" style={type.h2}>{onDelete ? 'Edit time block' : 'Add time block'}</Text>
+            <Group>
+              <Row label="Start" sub={formatMinute(block.startMinute)} right={<Chevron />} onPress={() => setField(field === 'startMinute' ? null : 'startMinute')} />
+              {field === 'startMinute' ? <TimePicker value={block.startMinute} onChange={(minute) => setBlock({ ...block, startMinute: minute })} /> : null}
+              <Row label="End" sub={formatMinute(block.endMinute)} right={<Chevron />} onPress={() => setField(field === 'endMinute' ? null : 'endMinute')} />
+              {field === 'endMinute' ? <TimePicker value={block.endMinute} onChange={(minute) => setBlock({ ...block, endMinute: minute })} /> : null}
+            </Group>
+            {sameTime ? <Text style={[type.small, { color: colors.danger }]} accessibilityLiveRegion="polite">Choose a different end time.</Text> : null}
+            {block.endMinute < block.startMinute ? <Text style={type.small}>This block ends the next day.</Text> : null}
+
+            <Text style={type.label}>Repeat on</Text>
+            <View style={st.days}>
+              {DAYS.map((day) => (
+                <Choice key={day} label={DAY_NAME[day]} selected={block.days.includes(day)} onPress={() => setBlock((current) => ({
+                  ...current,
+                  days: current.days.includes(day) ? current.days.filter((item) => item !== day) : [...current.days, day],
+                }))} />
+              ))}
+            </View>
+            <View style={st.choices}>
+              <Choice label="Weekdays" selected={block.days.length === 5 && WEEKDAYS.every((day) => block.days.includes(day))} onPress={() => setBlock({ ...block, days: WEEKDAYS })} />
+              <Choice label="Every day" selected={block.days.length === 7} onPress={() => setBlock({ ...block, days: DAYS })} />
+            </View>
+            {onDelete ? <Button label="Delete block" kind="text" onPress={onDelete} /> : null}
+          </ScrollView>
+          <View style={st.actions}>
+            <View style={st.action}><Button label="Cancel" kind="secondary" onPress={onCancel} /></View>
+            <View style={st.action}><Button label="Save block" disabled={sameTime || block.days.length === 0} onPress={() => onSave(block)} /></View>
+          </View>
+        </View>
+      </SafeAreaView>
+    </Modal>
+  );
+}
+
+function TimePicker({ value, onChange }: { value: number; onChange: (minute: number) => void }) {
+  const hour = Math.floor(value / 60) % 24;
+  const minute = value % 60;
+  const pm = hour >= 12;
+
+  if (Platform.OS === 'ios') {
+    return (
+      <DateTimePicker
+        accessibilityLabel="Choose time"
+        display="spinner"
+        mode="time"
+        locale="en-US"
+        minuteInterval={30}
+        timeZoneName="UTC"
+        themeVariant="light"
+        value={new Date(Date.UTC(2000, 0, 1, hour, minute))}
+        onValueChange={(_, date) => onChange(date.getUTCHours() * 60 + date.getUTCMinutes())}
+        style={st.wheel}
+      />
+    );
+  }
+
+  return (
+    <View style={st.picker}>
+      <View style={st.hourGrid} accessibilityLabel="Hour">
+        {HOURS.map((item) => <Choice key={item} label={String(item)} selected={hour % 12 === item % 12} onPress={() => onChange((item % 12 + (pm ? 12 : 0)) * 60 + minute)} />)}
+      </View>
+      <View style={st.choices}>
+        <Choice label=":00" selected={minute === 0} onPress={() => onChange(hour * 60)} />
+        <Choice label=":30" selected={minute === 30} onPress={() => onChange(hour * 60 + 30)} />
+        <Choice label="AM" selected={!pm} onPress={() => onChange((hour % 12) * 60 + minute)} />
+        <Choice label="PM" selected={pm} onPress={() => onChange((hour % 12 + 12) * 60 + minute)} />
+      </View>
+    </View>
+  );
+}
+
+function Choice({ label, selected, onPress }: { label: string; selected: boolean; onPress: () => void }) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityState={{ selected }} onPress={onPress} style={[st.choice, selected && st.selected]}>
+      <Text style={[type.small, { color: selected ? colors.white : colors.ink }]}>{label}</Text>
+    </Pressable>
+  );
+}
+
 const st = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 5 },
-  hour: { width: 34, fontFamily: font.regular, fontSize: 10, color: colors.inkSoft },
-  dayLabel: { flex: 1, textAlign: 'center', fontFamily: font.medium, fontSize: 11, color: colors.ink },
-  cell: { flex: 1, height: 30, borderRadius: 7, backgroundColor: colors.card },
-  cellOn: { backgroundColor: colors.butterDeep, borderWidth: 2, borderColor: colors.ink },
+  overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: colors.scrim },
+  panel: { maxHeight: '94%', backgroundColor: colors.white, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg },
+  editor: { padding: 20, gap: 12 },
+  actions: { flexDirection: 'row', paddingHorizontal: 20, paddingBottom: 12, gap: 8 },
+  action: { flex: 1 },
+  days: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
+  choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  wheel: { alignSelf: 'stretch', height: 180 },
+  picker: { padding: 12, gap: 8 },
+  hourGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  choice: { minWidth: 40, minHeight: 44, paddingHorizontal: 7, borderRadius: radius.sm, backgroundColor: colors.card, alignItems: 'center', justifyContent: 'center' },
+  selected: { backgroundColor: colors.ink },
 });

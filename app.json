@@ -11,7 +11,10 @@
     "icon": "./assets/icon.png",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "edu.stanford.cs147l.au2026.bubble"
+      "bundleIdentifier": "edu.stanford.cs147l.au2026.bubble",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "android": {
       "adaptiveIcon": {

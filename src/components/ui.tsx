@@ -57,7 +57,7 @@ export function Button({
   small?: boolean;
 }) {
   const bg = kind === 'primary' ? colors.ink : kind === 'secondary' ? colors.card : kind === 'white' ? colors.white : 'transparent';
-  const fg = kind === 'primary' ? colors.white : colors.ink;
+  const fg = kind === 'primary' ? colors.white : kind === 'text' ? colors.inkSoft : colors.ink;
   return (
     <Pressable
       onPress={onPress}
@@ -66,10 +66,11 @@ export function Button({
       accessibilityState={{ disabled }}
       style={({ pressed }) => [
         small ? st.btnSmall : st.btn,
+        kind === 'text' && { minHeight: 44 },
         { backgroundColor: bg, opacity: disabled ? 0.35 : pressed ? 0.85 : 1 },
       ]}
     >
-      <Text style={[st.btnText, small && { fontSize: 14 }, { color: fg }]}>{label}</Text>
+      <Text style={[st.btnText, (small || kind === 'text') && { fontSize: 14 }, { color: fg }]}>{label}</Text>
       {icon ? <Feather name={icon} size={small ? 14 : 16} color={fg} style={{ marginLeft: 6 }} /> : null}
     </Pressable>
   );
@@ -132,25 +133,25 @@ export function DetailHeader({ title, right }: { title: string; right?: React.Re
 
 /* ---------- Title with a yellow marker under one word ("Create your account") ---------- */
 
-export function Title({ title, highlight, subtitle, big }: { title: string; highlight?: string; subtitle?: string; big?: boolean }) {
+export function Title({ title, highlight, subtitle, big, centered }: { title: string; highlight?: string; subtitle?: string; big?: boolean; centered?: boolean }) {
   const words = title.split(' ');
   const strip = (w: string) => w.replace(/[.,!?…]/g, '');
   const marked = new Set((highlight ?? '').split(' ').filter(Boolean).map(strip));
-  const base = big ? type.display : type.title;
+  const base = centered ? [type.display, { lineHeight: 38, letterSpacing: -1.19 }] : big ? type.display : type.title;
   return (
-    <View style={{ marginBottom: 20 }}>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap' }} accessible accessibilityRole="header" accessibilityLabel={title}>
+    <View style={centered ? { paddingTop: 8 } : { marginBottom: 20 }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: centered ? 'center' : 'flex-start', columnGap: centered ? 7 : 0 }} accessible accessibilityRole="header" accessibilityLabel={title}>
         {words.map((w, i) => {
           const isMarked = marked.has(strip(w));
           return (
-            <View key={i} style={{ marginRight: 7 }}>
-              {isMarked ? <View style={[st.marker, { height: big ? 10 : 8 }]} /> : null}
+            <View key={i} style={{ marginRight: centered ? 0 : 7 }}>
+              {isMarked ? <View style={[st.marker, { height: centered ? 14 : big ? 10 : 8, backgroundColor: centered ? '#FFE38A' : colors.marker }]} /> : null}
               <Text style={base}>{w}</Text>
             </View>
           );
         })}
       </View>
-      {subtitle ? <Text style={[type.body, { marginTop: 6 }]}>{subtitle}</Text> : null}
+      {subtitle ? <Text style={[type.body, { marginTop: 6 }, centered && { textAlign: 'center', fontSize: 17, lineHeight: 25, marginTop: 10 }]}>{subtitle}</Text> : null}
     </View>
   );
 }
@@ -228,11 +229,11 @@ export function IconCard({ icon }: { icon: IconName }) {
 
 /* ---------- Inputs ---------- */
 
-export function Field({ label, ...props }: { label: string } & TextInputProps) {
+export function Field({ label, compact, style, ...props }: { label: string; compact?: boolean } & TextInputProps) {
   return (
-    <View style={{ marginBottom: 16 }}>
-      <Text style={[type.label, { fontSize: 14, marginBottom: 8 }]}>{label}</Text>
-      <TextInput placeholderTextColor={colors.inkMuted} style={st.input} accessibilityLabel={label} {...props} />
+    <View style={compact ? undefined : { marginBottom: 16 }}>
+      <Text style={[type.label, compact ? { fontSize: 13, lineHeight: 16, marginBottom: 6 } : { fontSize: 14, marginBottom: 8 }]}>{label}</Text>
+      <TextInput placeholderTextColor={colors.inkMuted} style={[st.input, compact && { backgroundColor: '#F4F4F3', minHeight: 54, borderRadius: 18, paddingHorizontal: 18 }, style]} accessibilityLabel={label} {...props} />
     </View>
   );
 }

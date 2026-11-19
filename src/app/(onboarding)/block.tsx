@@ -1,43 +1,44 @@
-// Step 2 · What pulls you away? Tiles to pick apps, plus the App blocking switch.
-// Turning blocking off asks first (HE #35). Continue is disabled until an app is picked,
-// with an explicit skip (HE #18). From Settings it saves and goes back.
-
 import { Feather } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import AppIcon from '../../components/AppIcon';
 import { Button, Check, Dialog, Screen, StepHeader, Title, useInSettings } from '../../components/ui';
 import { useBubble } from '../../data/BubbleStore';
 import { BLOCKABLE } from '../../data/sampleData';
-import { colors, font, radius, type } from '../../theme';
+import { colors, radius, type } from '../../theme';
 
 export default function Block() {
   const router = useRouter();
   const { state, actions } = useBubble();
   const inSettings = useInSettings();
   const [selected, setSelected] = useState<string[]>(state.settings.blockedAppIds);
-  const [blocking, setBlocking] = useState(state.settings.blockingEnabled);
-  const [confirmOff, setConfirmOff] = useState(false);
+  const [dialog, setDialog] = useState<'clear' | 'skip' | null>(null);
+  const blocking = selected.length > 0;
 
-  const toggle = (id: string) => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
+  const toggle = (id: string) => setSelected((current) => (
+    current.includes(id) ? current.filter((item) => item !== id) : [...current, id]
+  ));
+
   const save = () => {
-    actions.setBlockedApps(selected);
-    actions.setBlockingEnabled(blocking);
+    actions.setBlockedApps(selected, blocking);
     if (inSettings) router.back();
     else router.push('/(onboarding)/hours');
+  };
+
+  const confirm = () => {
+    if (dialog === 'clear') setSelected([]);
+    if (dialog === 'skip') save();
+    setDialog(null);
   };
 
   return (
     <Screen
       footer={
-        inSettings ? (
-          <Button label="Save" onPress={save} />
-        ) : (
-          <>
-            <Button label={selected.length ? `Continue` : 'Pick at least one app'} onPress={save} disabled={selected.length === 0} />
-            <Button label="Skip for now" kind="text" onPress={() => router.push('/(onboarding)/hours')} />
-          </>
-        )
+        <Button
+          label={inSettings ? 'Save' : 'Continue'}
+          onPress={() => (inSettings || blocking ? save() : setDialog('skip'))}
+        />
       }
     >
       <StepHeader step={inSettings ? undefined : 2} />
@@ -47,7 +48,8 @@ export default function Block() {
         <Text style={[type.label, { flex: 1 }]}>App blocking</Text>
         <Switch
           value={blocking}
-          onValueChange={(on) => (on ? setBlocking(true) : setConfirmOff(true))}
+          disabled={!blocking}
+          onValueChange={() => setDialog('clear')}
           trackColor={{ true: colors.ink, false: colors.line }}
           thumbColor={colors.white}
           accessibilityLabel="App blocking"
@@ -67,9 +69,7 @@ export default function Block() {
               style={[st.tile, on && st.tileOn]}
             >
               <View style={st.tileTop}>
-                <View style={[st.letter, on && { backgroundColor: colors.butterDeep }]}>
-                  <Text style={st.letterText}>{a.name[0]}</Text>
-                </View>
+                <AppIcon id={a.id} />
                 <Check on={on} />
               </View>
               <Text style={[type.label, { fontSize: 14 }]}>{a.name}</Text>
@@ -89,17 +89,14 @@ export default function Block() {
       </View>
 
       <Dialog
-        visible={confirmOff}
+        visible={dialog !== null}
         icon="shield-off"
-        title="Turn off app blocking?"
-        body="Your chosen apps will open normally, even during focus hours, until you turn this back on."
-        cancel="Keep on"
-        confirm="Turn off"
-        onCancel={() => setConfirmOff(false)}
-        onConfirm={() => {
-          setBlocking(false);
-          setConfirmOff(false);
-        }}
+        title={dialog === 'clear' ? 'Are you sure you want to deselect all these apps?' : 'Are you sure you want to continue without blocking any apps?'}
+        body={dialog === 'skip' ? 'You can change this anytime.' : undefined}
+        cancel="Cancel"
+        confirm="Yes"
+        onCancel={() => setDialog(null)}
+        onConfirm={confirm}
       />
     </Screen>
   );
@@ -112,5 +109,4 @@ const st = StyleSheet.create({
   tileOn: { backgroundColor: colors.butter, borderColor: colors.ink },
   tileTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
   letter: { width: 24, height: 24, borderRadius: 12, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center' },
-  letterText: { fontFamily: font.semibold, fontSize: 11, color: colors.ink },
 });
