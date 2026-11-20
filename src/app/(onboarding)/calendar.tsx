@@ -5,7 +5,7 @@ import { Text } from 'react-native';
 import { Badge, Button, Check, Dialog, Group, IconCard, Note, Row, Screen, StepHeader, Title, useInSettings } from '../../components/ui';
 import { useBubble } from '../../data/BubbleStore';
 import { CALENDARS } from '../../data/sampleData';
-import { type } from '../../theme';
+import { colors, type } from '../../theme';
 
 export default function Calendar() {
   const router = useRouter();
@@ -16,7 +16,7 @@ export default function Calendar() {
   const [ids, setIds] = useState<string[]>(state.settings.calendarIds);
 
   const done = (manualToo: boolean) => {
-    actions.setUseCalendar(true);
+    actions.setUseCalendar(inSettings || ids.length > 0);
     actions.setCalendars(ids);
     if (manualToo) router.push(inSettings ? '/settings/schedule' : '/(onboarding)/schedule');
     else if (inSettings) router.back();
@@ -51,14 +51,14 @@ export default function Calendar() {
     <Screen
       footer={
         <>
-          <Button label="Continue" onPress={() => done(false)} disabled={ids.length === 0} />
-          <Button label="Set Manual Hours Too" kind="secondary" onPress={() => done(true)} />
+          <Button label="Continue" onPress={() => done(false)} disabled={inSettings && ids.length === 0} />
+          <Button label="Set Manual Hours Too" kind={inSettings ? 'secondary' : 'text'} onPress={() => done(true)} />
         </>
       }
     >
       <StepHeader step={inSettings ? undefined : 2} />
       <Title title="Calendar connected" highlight="connected" subtitle="Choose calendars to use. You can also set manual hours." />
-      <Group>
+      <Group style={inSettings ? undefined : { borderRadius: 24, backgroundColor: '#F4F4F3' }}>
         {CALENDARS.map((c) => {
           const on = ids.includes(c.id);
           return (
@@ -66,7 +66,7 @@ export default function Calendar() {
               key={c.id}
               role="checkbox"
               selected={on}
-              left={<Badge icon="calendar" size={26} bg="transparent" />}
+              left={<Badge icon="calendar" size={inSettings ? 26 : 34} bg={inSettings ? 'transparent' : colors.white} />}
               label={c.name}
               right={<Check on={on} />}
               onPress={() => setIds((x) => (on ? x.filter((y) => y !== c.id) : [...x, c.id]))}
@@ -74,7 +74,7 @@ export default function Calendar() {
           );
         })}
       </Group>
-      <Text style={type.small}>Prototype: no real calendar is read.</Text>
+      {inSettings ? <Text style={type.small}>Prototype: no real calendar is read.</Text> : null}
     </Screen>
   );
 }
