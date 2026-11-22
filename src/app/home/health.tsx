@@ -1,35 +1,37 @@
 // Flow 7 · Duck's health: score, sick→healthy slider, what changed, and the scores behind it (HE #40).
-// "Slept" and app-open counts are Wizard of Oz (a prototype can't read sleep or screen time).
+// Every number comes from real data: focus sessions, plus sleep/breaks/blocked-app opens from the duck (Supabase).
 import { useRouter } from 'expo-router';
 import { Text, View } from 'react-native';
 import Duck from '../../components/Duck';
 import { Badge, Bubbles, Chevron, DetailHeader, Group, IconName, Row, Screen } from '../../components/ui';
-import { focusedMinutesToday, useBubble } from '../../data/BubbleStore';
+import { useBubble } from '../../data/BubbleStore';
+import { scoreChanges } from '../../data/duckHealth';
 import { formatDuration } from '../../data/format';
 import { appName } from '../../data/sampleData';
 import { colors, font, radius, type } from '../../theme';
 
 export default function Health() {
   const router = useRouter();
-  const { state, health, healthYesterday } = useBubble();
-  const diff = health.score - healthYesterday.score;
-  const today = focusedMinutesToday(state.sessions);
-  const blocked = appName(state.settings.blockedAppIds[0] ?? 'instagram');
+  const { state, today, yesterday } = useBubble();
+  const health = today;
+  const diff = today.score - yesterday.score;
   const sick = health.mood === 'sick';
+  const part = scoreChanges(today, yesterday);
+  const lastOpen = [...(state.signals ?? [])].reverse().find((x) => x.type === 'blocked_app_open');
+  const openedApp = appName(String(lastOpen?.value?.app ?? state.settings.blockedAppIds[0] ?? 'blocked apps'));
 
-  const changes: { icon: IconName; label: string; delta: number }[] = sick
-    ? [
-        { icon: 'grid', label: `3h on ${blocked} yesterday`, delta: -18 },
-        { icon: 'moon', label: 'Slept 5h', delta: -9 },
-        { icon: 'zap', label: 'Streak reset', delta: -6 },
-        { icon: 'target', label: `Focused ${formatDuration(Math.max(today, 40))} this morning`, delta: +8 },
-      ]
-    : [
-        { icon: 'target', label: `Focused ${formatDuration(Math.max(today, 130))}`, delta: +12 },
-        { icon: 'moon', label: 'Slept 7h 30m', delta: +6 },
-        { icon: 'zap', label: `${health.streakDays}-day streak bonus`, delta: +Math.min(10, health.streakDays) },
-        { icon: 'grid', label: `Opened ${blocked} 3× during focus`, delta: -4 },
-      ];
+  const changes: { icon: IconName; label: string; delta: number }[] = [
+    { icon: 'target', label: today.focusedMinutes ? `Focused ${formatDuration(today.focusedMinutes)} today` : 'No focus session yet today', delta: part.focus },
+    {
+      icon: 'moon',
+      label: today.sleepMinutes === null ? 'Rest (no duck data last night)' : today.sleepMinutes ? `Slept ${formatDuration(today.sleepMinutes)}` : 'Phone wasn\u2019t on the duck last night',
+      delta: part.rest,
+    },
+    { icon: 'zap', label: today.streakDays ? `${today.streakDays}-day streak bonus` : 'Streak reset', delta: part.streak },
+    ...(today.blockedOpens || part.distraction
+      ? [{ icon: 'grid' as IconName, label: today.blockedOpens ? `Opened ${openedApp} ${today.blockedOpens}\u00d7 today` : 'No blocked apps opened today', delta: part.distraction }]
+      : []),
+  ];
 
   const pos = Math.max(0, Math.min(1, health.score / 100));
   return (
@@ -69,7 +71,7 @@ export default function Health() {
       <Text style={[type.h2, { marginBottom: 10 }]}>{sick ? 'What changed' : 'What changed today'}</Text>
       <Group>
         {changes.map((c) => (
-          <Row key={c.label} left={<Badge icon={c.icon} size={26} />} label={c.label} right={<Text style={{ fontFamily: font.semibold, color: colors.ink }}>{c.delta > 0 ? `+${c.delta}` : `−${Math.abs(c.delta)}`}</Text>} />
+          <Row key={c.label} left={<Badge icon={c.icon} size={26} />} label={c.label} right={<Text style={{ fontFamily: font.semibold, color: colors.ink }}>{c.delta > 0 ? `+${c.delta}` : c.delta < 0 ? `−${Math.abs(c.delta)}` : '±0'}</Text>} />
         ))}
       </Group>
 

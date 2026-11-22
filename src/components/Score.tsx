@@ -4,7 +4,9 @@ import { Text, View } from 'react-native';
 import { colors, font, radius, type } from '../theme';
 import { Badge } from './ui';
 
-const WEEK = ['Fri', 'Sat', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu'];
+const DAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+/** Labels for the last 7 days, oldest first ("Fri" … "Thu" when today is Thursday). */
+const lastWeek = () => Array.from({ length: 7 }, (_, i) => DAY[(new Date().getDay() + 1 + i) % 7]);
 
 export function ScoreHero({ icon, value, tag, text }: { icon: 'target' | 'moon' | 'zap'; value: number | string; tag: string; text: string }) {
   return (
@@ -23,11 +25,13 @@ export function ScoreHero({ icon, value, tag, text }: { icon: 'target' | 'moon' 
 
 export const B = ({ children }: { children: string }) => <Text style={{ fontFamily: font.semibold, fontSize: 14, color: colors.ink }}>{children}</Text>;
 
-export function WeekDots({ done }: { done: number }) {
+/** Last 7 days, oldest first. Pass `days` (did each day hit the goal?) or `done` (the last N days are checked). */
+export function WeekDots({ done = 0, days }: { done?: number; days?: boolean[] }) {
+  const WEEK = lastWeek();
   return (
     <View style={{ flexDirection: 'row', justifyContent: 'space-between', backgroundColor: colors.white, borderRadius: radius.md, padding: 10 }}>
       {WEEK.map((d, i) => {
-        const on = i >= WEEK.length - done;
+        const on = days ? !!days[i] : i >= WEEK.length - done;
         return (
           <View key={d} style={{ alignItems: 'center', gap: 4 }}>
             <View style={[dot, on && { backgroundColor: colors.butterDeep, borderColor: colors.butterDeep }]}>{on ? <Feather name="check" size={13} color={colors.ink} /> : null}</View>

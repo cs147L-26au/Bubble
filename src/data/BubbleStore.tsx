@@ -11,11 +11,24 @@
 
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
-import { BubbleState, DayOfWeek, DuckHealth, FocusBlock, FocusSession, FocusSettings, ItemCategory, SyncState } from './types';
+import { BubbleState, DayOfWeek, DuckDevice, DuckHealth, DuckSignal, FocusBlock, FocusSession, FocusSettings, HealthDay, ItemCategory, SyncState } from './types';
 import { CLEAN_SYNC, DEFAULT_DUCK, DEFAULT_SETTINGS, initialState, loadState, resetState, saveState } from './storage';
-import { pullAll, pushChanges } from './cloud';
+import { claimDuck, listenToDuck, pullAll, pullDuck, pushChanges, seedDemoHistory, unpairDuck } from './cloud';
 import { cloudEnabled, supabase } from './supabase';
-import { computeDuckHealth } from './duckHealth';
+import { computeHealthDay, dayKey } from './duckHealth';
+
+const SIGNAL_KEEP_MS = 30 * 86_400_000;
+/** Minutes of focus the duck's button starts (same as "Start" on Home). */
+export const DUCK_BUTTON_MINUTES = 50;
+
+/** Add signals (newest last), skipping ones already known and dropping ones older than 30 days. */
+function mergeSignals(existing: DuckSignal[], incoming: DuckSignal[]): DuckSignal[] {
+  const known = new Set(existing.map((x) => x.id));
+  const cutoff = Date.now() - SIGNAL_KEEP_MS;
+  return [...existing, ...incoming.filter((x) => !known.has(x.id) && x.type !== 'heartbeat')]
+    .filter((x) => new Date(x.at).getTime() >= cutoff)
+    .sort((a, b) => a.at.localeCompare(b.at));
+}
 
 function uid(prefix: string) {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
@@ -65,7 +78,8 @@ export function dailyFocus(sessions: FocusSession[], days: number, now = new Dat
 }
 
 
-type Mark = { profile?: boolean; settings?: boolean; duck?: boolean; sessionId?: string };
+type Mark = { profile?: boolean; settings?: boolean; duck?: boolean; health?: boolean; sessionId?: string; signalId?: string };
+export type DuckResult = { ok: true } | { ok: false; error: string };
 export type AuthResult = { ok: true; needsConfirmation?: boolean; onboarded?: boolean } | { ok: false; error: string };
 
 /** Coins the duck earns for a finished session: 1 per 10 focused minutes. */
@@ -95,6 +109,12 @@ interface BubbleActions {
   resumeSession(): void;
   endSession(): number; // returns coins earned
   logSession(s: Omit<FocusSession, 'id'>): void;
+  /** A blocked app was opened (from the phone's blocking layer; Wizard of Oz in the prototype). Lowers health. */
+  recordBlockedAppOpen(appId: string): void;
+  // Physical duck (Supabase duck_devices / duck_signals)
+  linkDuck(deviceId: string, code: string): Promise<DuckResult>;
+  unlinkDuck(): Promise<void>;
+  loadDemoHistory(): Promise<DuckResult>;
   // My duck
   setAccessories(items: string[]): void;
   buyItem(id: string, price: number): boolean;
@@ -109,6 +129,10 @@ interface BubbleContextValue {
   state: BubbleState;
   health: DuckHealth;
   healthYesterday: DuckHealth;
+  today: HealthDay;                       // health + today's numbers (sleep, breaks, opens…)
+  yesterday: HealthDay;
+  /** Health for the last `days` days, oldest first (today last). */
+  history(days: number): HealthDay[];
   activeBlock: FocusBlock | undefined;
   nextBlock: FocusBlock | undefined;
   cloud: boolean;   // Supabase keys present
@@ -117,7 +141,7 @@ interface BubbleContextValue {
 }
 
 export function hasPendingSync(sync: SyncState): boolean {
-  return Object.values(sync.dirty).some(Boolean) || sync.unsyncedSessionIds.length > 0;
+  return Object.values(sync.dirty).some(Boolean) || sync.unsyncedSessionIds.length > 0 || (sync.unsyncedSignalIds?.length ?? 0) > 0;
 }
 
 const BubbleContext = createContext<BubbleContextValue | null>(null);
@@ -153,14 +177,17 @@ export function BubbleProvider({ children }: { children: React.ReactNode }) {
   const update = useCallback((fn: (s: BubbleState) => BubbleState, mark: Mark = {}) => {
     setState((prev) => {
       let next = fn(prev);
-      if (next.user?.cloud && (mark.profile || mark.settings || mark.duck || mark.sessionId)) {
+      const health = !!(mark.health || mark.sessionId || mark.signalId);
+      if (next.user?.cloud && (mark.profile || mark.settings || mark.duck || health)) {
         const d = next.sync.dirty;
+        const sigs = next.sync.unsyncedSignalIds ?? [];
         next = {
           ...next,
           sync: {
             ...next.sync,
-            dirty: { profile: d.profile || !!mark.profile, settings: d.settings || !!mark.settings, duck: d.duck || !!mark.duck },
+            dirty: { profile: d.profile || !!mark.profile, settings: d.settings || !!mark.settings, duck: d.duck || !!mark.duck, health: !!d.health || health },
             unsyncedSessionIds: mark.sessionId ? [...next.sync.unsyncedSessionIds, mark.sessionId] : next.sync.unsyncedSessionIds,
+            unsyncedSignalIds: mark.signalId ? [...sigs, mark.signalId] : sigs,
           },
         };
       }
@@ -177,6 +204,7 @@ export function BubbleProvider({ children }: { children: React.ReactNode }) {
     flushing.current = true;
     setSyncing(true);
     const sentIds = s.sync.unsyncedSessionIds;
+    const sentSignalIds = s.sync.unsyncedSignalIds ?? [];
     let result: SyncState;
     try {
       if (pending) {
@@ -201,7 +229,13 @@ export function BubbleProvider({ children }: { children: React.ReactNode }) {
             ...prev,
             sync: result.error
               ? { ...prev.sync, error: result.error }
-              : { ...prev.sync, error: null, lastSyncedAt: result.lastSyncedAt, unsyncedSessionIds: prev.sync.unsyncedSessionIds.filter((id) => !sentIds.includes(id)) },
+              : {
+                  ...prev.sync,
+                  error: null,
+                  lastSyncedAt: result.lastSyncedAt,
+                  unsyncedSessionIds: prev.sync.unsyncedSessionIds.filter((id) => !sentIds.includes(id)),
+                  unsyncedSignalIds: (prev.sync.unsyncedSignalIds ?? []).filter((id) => !sentSignalIds.includes(id)),
+                },
           }
         : { ...prev, sync: result };
       saveState(next).catch(() => {});
@@ -236,8 +270,13 @@ export function BubbleProvider({ children }: { children: React.ReactNode }) {
           const id = data.user.id;
           // A new account uploads what is already on the phone (settings, duck), not the sample history.
           update(
-            (s) => ({ ...s, user: { id, name, email, createdAt: new Date().toISOString(), cloud: !!data.session }, sync: CLEAN_SYNC }),
-            { profile: true, settings: true, duck: true },
+            (s) => ({
+              ...s,
+              user: { id, name, email, createdAt: new Date().toISOString(), cloud: !!data.session },
+              sessions: s.sessions.filter((x) => !x.id.startsWith('sample-')),
+              sync: CLEAN_SYNC,
+            }),
+            { profile: true, settings: true, duck: true, health: true },
           );
           return { ok: true, needsConfirmation: !data.session };
         } catch (e) {
@@ -256,9 +295,12 @@ export function BubbleProvider({ children }: { children: React.ReactNode }) {
             user: { id: data.user.id, name, email, createdAt: data.user.created_at, cloud: true },
             onboardingComplete: remote.onboarded,
             settings: remote.settings ?? DEFAULT_SETTINGS,
-            duck: { ...DEFAULT_DUCK, ...s.duck, ...remote.duck },
-            // real history from the server, plus the sample weeks so charts are never empty in the prototype
-            sessions: [...s.sessions.filter((x) => x.id.startsWith('sample-')), ...remote.sessions],
+            duck: { ...DEFAULT_DUCK, ...s.duck, ...remote.duck, ...(remote.device ? { connection: 'paired' as const } : {}) },
+            // the account's real history (use "Add demo history" in Settings to seed an account for demos)
+            sessions: remote.sessions,
+            signals: mergeSignals([], remote.signals),
+            healthHistory: remote.healthHistory,
+            device: remote.device,
             sync: { ...CLEAN_SYNC, lastSyncedAt: new Date().toISOString() },
           }));
           return { ok: true, onboarded: remote.onboarded };
@@ -319,6 +361,37 @@ export function BubbleProvider({ children }: { children: React.ReactNode }) {
         );
         return coins;
       },
+      recordBlockedAppOpen: (appId) => {
+        const sig: DuckSignal = { id: uid('sig'), type: 'blocked_app_open', source: 'phone', at: new Date().toISOString(), value: { app: appId } };
+        update((s) => ({ ...s, signals: mergeSignals(s.signals ?? [], [sig]) }), { signalId: sig.id });
+      },
+      linkDuck: async (deviceId, code) => {
+        if (!stateRef.current.user?.cloud) return { ok: false, error: 'Sign in to your Bubble account to link a duck.' };
+        try {
+          const device = await claimDuck(deviceId, code);
+          update((s) => ({ ...s, device, duck: { ...s.duck, connection: 'paired' } }), { duck: true });
+          return { ok: true };
+        } catch (e) {
+          return { ok: false, error: errMsg(e) };
+        }
+      },
+      unlinkDuck: async () => {
+        const d = stateRef.current.device;
+        if (d) await unpairDuck(d.id).catch(() => {});
+        update((s) => ({ ...s, device: null, duck: { ...s.duck, connection: 'unpaired' } }), { duck: true });
+      },
+      loadDemoHistory: async () => {
+        const u = stateRef.current.user;
+        if (!u?.cloud) return { ok: false, error: 'Sign in to your Bubble account first.' };
+        try {
+          await seedDemoHistory();
+          const remote = await pullAll(u.id);
+          update((s) => ({ ...s, sessions: remote.sessions, signals: mergeSignals(s.signals ?? [], remote.signals), healthHistory: remote.healthHistory }), { health: true });
+          return { ok: true };
+        } catch (e) {
+          return { ok: false, error: errMsg(e) };
+        }
+      },
       logSession: (sess) => {
         const id = uid('session');
         update((s) => ({ ...s, sessions: [...s.sessions, { ...sess, id }] }), { sessionId: id });
@@ -340,13 +413,90 @@ export function BubbleProvider({ children }: { children: React.ReactNode }) {
     [update, setSettings, setDuck, flush],
   );
 
-  const health = useMemo(() => computeDuckHealth(state.sessions), [state.sessions]);
-  const healthYesterday = useMemo(() => computeDuckHealth(state.sessions, new Date(Date.now() - 86_400_000)), [state.sessions]);
+  // ---- physical duck: realtime signals + device status ----
+  const actionsRef = useRef(actions);
+  actionsRef.current = actions;
+  const userId = state.user?.cloud ? state.user.id : null;
+  const healthSavedFor = useRef<string | null>(null);
+
+  /** A signal arrived from Supabase (realtime or refresh). The duck's button starts/ends a focus session. */
+  const receiveSignals = useCallback(
+    (incoming: DuckSignal[], live: boolean) => {
+      const known = new Set((stateRef.current.signals ?? []).map((x) => x.id));
+      const fresh = incoming.filter((x) => !known.has(x.id) && x.type !== 'heartbeat');
+      if (!fresh.length) return;
+      update((s) => ({ ...s, signals: mergeSignals(s.signals ?? [], fresh) }), { health: true });
+      const press = live && fresh.find((x) => x.type === 'button' && Date.now() - new Date(x.at).getTime() < 2 * 60_000);
+      if (press) {
+        if (stateRef.current.activeSession) actionsRef.current.endSession();
+        else actionsRef.current.startSession(DUCK_BUTTON_MINUTES);
+      }
+    },
+    [update],
+  );
+  const receiveDevice = useCallback(
+    (device: DuckDevice | null) => update((s) => ({ ...s, device, duck: device ? { ...s.duck, connection: 'paired' } : s.duck })),
+    [update],
+  );
+
+  useEffect(() => {
+    if (!ready || !userId) return;
+    const stop = listenToDuck(userId, (sig) => receiveSignals([sig], true), receiveDevice);
+    return stop;
+  }, [ready, userId, receiveSignals, receiveDevice]);
+
+  // On open and every minute: catch up on anything the duck sent while the app was closed, and save today's score.
+  useEffect(() => {
+    if (!ready || !userId) return;
+    const sigs = stateRef.current.signals ?? [];
+    const since = sigs.length ? new Date(new Date(sigs[sigs.length - 1].at).getTime() - 3_600_000).toISOString() : new Date(Date.now() - SIGNAL_KEEP_MS).toISOString();
+    pullDuck(userId, since)
+      .then(({ signals, device }) => {
+        receiveSignals(signals, false);
+        if (device && JSON.stringify(device) !== JSON.stringify(stateRef.current.device)) receiveDevice(device);
+      })
+      .catch(() => {});
+    // Once per day per app open, save the score (this also finalizes yesterday's row).
+    const today = dayKey(new Date());
+    if (healthSavedFor.current !== today) {
+      healthSavedFor.current = today;
+      update((s) => s, { health: true });
+    }
+  }, [ready, userId, tick, receiveSignals, receiveDevice, update]);
+
+  // ---- health, computed from real sessions + signals ----
+  const signals = state.signals ?? [];
+  const realSessions = state.sessions;
+  const today = useMemo(() => computeHealthDay(realSessions, signals, new Date()), [realSessions, signals, tick]); // eslint-disable-line react-hooks/exhaustive-deps
+  const yesterday = useMemo(() => {
+    const d = new Date();
+    d.setDate(d.getDate() - 1);
+    return computeHealthDay(realSessions, signals, d);
+  }, [realSessions, signals, tick]); // eslint-disable-line react-hooks/exhaustive-deps
+  const history = useCallback(
+    (days: number): HealthDay[] => {
+      const saved = new Map((state.healthHistory ?? []).map((h) => [h.day, h]));
+      const out: HealthDay[] = [];
+      for (let i = days - 1; i >= 0; i--) {
+        const d = new Date();
+        d.setDate(d.getDate() - i);
+        const k = dayKey(d);
+        const local = i === 0 ? today : computeHealthDay(realSessions, signals, d);
+        // Use the phone's own data when it has any for that day; otherwise the score saved in Supabase.
+        const hasLocal = realSessions.some((x) => dayKey(new Date(x.start)) === k) || signals.some((x) => dayKey(new Date(x.at)) === k);
+        out.push(!hasLocal && saved.has(k) ? saved.get(k)! : local);
+      }
+      return out;
+    },
+    [state.healthHistory, realSessions, signals, today],
+  );
+  const health: DuckHealth = today;
+  const healthYesterday: DuckHealth = yesterday;
   const activeBlock = state.settings.blockingEnabled ? currentBlock(state.settings.focusBlocks) : undefined;
 
   return (
     <BubbleContext.Provider
-      value={{ ready, state, health, healthYesterday, activeBlock, nextBlock: nextBlockToday(state.settings), cloud: cloudEnabled, syncing, actions }}
+      value={{ ready, state, health, healthYesterday, today, yesterday, history, activeBlock, nextBlock: nextBlockToday(state.settings), cloud: cloudEnabled, syncing, actions }}
     >
       {children}
     </BubbleContext.Provider>

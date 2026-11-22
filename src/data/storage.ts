@@ -4,6 +4,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { BubbleState, DuckState, FocusSettings, SyncState } from './types';
 import { sampleSessions } from './sampleData';
+import { cloudEnabled } from './supabase';
 
 const KEY = 'bubble/state/v2'; // v2 = hi-fi Figma data
 
@@ -27,8 +28,9 @@ export const DEFAULT_DUCK: DuckState = {
 };
 
 export const CLEAN_SYNC: SyncState = {
-  dirty: { profile: false, settings: false, duck: false },
+  dirty: { profile: false, settings: false, duck: false, health: false },
   unsyncedSessionIds: [],
+  unsyncedSignalIds: [],
   lastSyncedAt: null,
   error: null,
 };
@@ -40,8 +42,13 @@ export function initialState(): BubbleState {
     onboardingComplete: false,
     settings: DEFAULT_SETTINGS,
     duck: DEFAULT_DUCK,
-    sessions: sampleSessions(), // hard-coded history so Task 3 has data to show
+    // With Supabase, history is real (sessions + duck signals in the account; "Add demo history" in Settings
+    // seeds an account for demos). Without keys, the phone-only build shows 3 sample weeks so charts aren't empty.
+    sessions: cloudEnabled ? [] : sampleSessions(),
     activeSession: null,
+    signals: [],
+    healthHistory: [],
+    device: null,
     sync: CLEAN_SYNC,
   };
 }
@@ -53,7 +60,17 @@ export async function loadState(): Promise<BubbleState> {
     const parsed = JSON.parse(raw) as BubbleState;
     if (parsed.version !== 1) return initialState();
     // fill in settings added after this phone first saved
-    return { ...parsed, settings: { ...DEFAULT_SETTINGS, ...parsed.settings }, duck: { ...DEFAULT_DUCK, ...parsed.duck }, sync: { ...CLEAN_SYNC, ...parsed.sync } };
+    return {
+      ...parsed,
+      // a signed-in account shows only its real history, never the old built-in sample weeks
+      sessions: parsed.user?.cloud ? parsed.sessions.filter((s) => !s.id.startsWith('sample-')) : parsed.sessions,
+      signals: parsed.signals ?? [],
+      healthHistory: parsed.healthHistory ?? [],
+      device: parsed.device ?? null,
+      settings: { ...DEFAULT_SETTINGS, ...parsed.settings },
+      duck: { ...DEFAULT_DUCK, ...parsed.duck },
+      sync: { ...CLEAN_SYNC, ...parsed.sync, dirty: { ...CLEAN_SYNC.dirty, ...parsed.sync?.dirty } },
+    };
   } catch {
     return initialState();
   }

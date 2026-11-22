@@ -8,6 +8,7 @@ import { BarCard } from '../../components/Charts';
 import { TAB_BAR_SPACE } from '../../components/TabBar';
 import { Badge, IconName, Title } from '../../components/ui';
 import { dailyFocus, useBubble } from '../../data/BubbleStore';
+import { bestStreak } from '../../data/duckHealth';
 import { formatDuration } from '../../data/format';
 import { colors, font, radius, type } from '../../theme';
 
@@ -92,7 +93,14 @@ export default function Progress() {
         <Score icon="heart" label={`${prefix}duck health`.replace(/^./, (c) => c.toUpperCase())} value={`${health.score}`} delta={d(health.score, healthYesterday.score)} onPress={() => router.push('/home/health')} />
         <Score icon="target" label={`${prefix}focus`.replace(/^./, (c) => c.toUpperCase())} value={`${health.focus}`} delta={d(health.focus, healthYesterday.focus)} onPress={() => router.push('/home/focus')} />
         <Score icon="moon" label={`${prefix}rest`.replace(/^./, (c) => c.toUpperCase())} value={`${health.rest}`} delta={d(health.rest, healthYesterday.rest)} onPress={() => router.push('/home/rest')} />
-        <Score icon="zap" label={range === 'week' ? 'Streak' : 'Best streak'} value={`${health.streakDays}`} unit="days" delta={1} onPress={() => router.push('/home/streak')} />
+        <Score
+          icon="zap"
+          label={range === 'week' ? 'Streak' : 'Best streak'}
+          value={`${range === 'week' ? health.streakDays : Math.max(health.streakDays, bestStreak(state.sessions))}`}
+          unit="days"
+          delta={d(health.streakDays, healthYesterday.streakDays)}
+          onPress={() => router.push('/home/streak')}
+        />
       </View>
     </ScrollView>
   );

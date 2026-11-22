@@ -46,8 +46,9 @@ export interface UserProfile {
 
 /** What still needs to reach Supabase. Saved with the state so nothing is lost offline. */
 export interface SyncState {
-  dirty: { profile: boolean; settings: boolean; duck: boolean };
+  dirty: { profile: boolean; settings: boolean; duck: boolean; health?: boolean };
   unsyncedSessionIds: string[];
+  unsyncedSignalIds?: string[];   // phone-made signals (blocked-app opens) not yet in Supabase
   lastSyncedAt: string | null;
   error: string | null;
 }
@@ -92,6 +93,40 @@ export interface ActiveSession {
   pausedUntil?: string;     // ISO date-time while "Pause 15 min" is on
 }
 
+/** What the physical duck (or the phone) reported. Stored in Supabase `duck_signals`. */
+export type DuckSignalType = 'phone_docked' | 'phone_undocked' | 'button' | 'squeeze' | 'heartbeat' | 'blocked_app_open';
+
+export interface DuckSignal {
+  id: string;                    // client_id in Supabase (duck: "<device>:<id>", phone: "sig-…"), or "srv-<row id>"
+  type: DuckSignalType;
+  source: 'duck' | 'phone';
+  at: string;                    // ISO date-time it happened
+  value?: Record<string, unknown>; // e.g. { app: 'instagram' } for blocked_app_open
+}
+
+/** A physical duck paired to this account (Supabase `duck_devices`). */
+export interface DuckDevice {
+  id: string;                    // "duck-001"
+  name: string;
+  battery: number | null;
+  firmware: string | null;
+  lastSeenAt: string | null;
+}
+
+/** One day's raw numbers behind the duck's health. Sleep/breaks/late phone are null without duck data. */
+export interface DayMetrics {
+  day: string;                   // local date, "2026-11-20"
+  focusedMinutes: number;
+  longestStretchMinutes: number;
+  blockedOpens: number;
+  sleepMinutes: number | null;   // the night that ended this morning
+  breaks: number | null;         // daytime stretches of 10+ min with the phone on the duck
+  latePhoneMinutes: number | null; // phone use after midnight before going on the duck
+}
+
+/** One row of health history (Supabase `health_days`). */
+export interface HealthDay extends DuckHealth, DayMetrics {}
+
 export interface BubbleState {
   version: 1;
   user: UserProfile | null;
@@ -100,5 +135,8 @@ export interface BubbleState {
   duck: DuckState;
   sessions: FocusSession[];
   activeSession?: ActiveSession | null;
+  signals?: DuckSignal[];        // last ~30 days, newest last (no heartbeats)
+  healthHistory?: HealthDay[];   // saved daily scores from Supabase, for days this phone has no data for
+  device?: DuckDevice | null;    // the physical duck, once linked
   sync: SyncState;
 }

@@ -14,6 +14,7 @@ export default function Settings() {
   const insets = useSafeAreaInsets();
   const { state, actions, cloud, syncing } = useBubble();
   const [logout, setLogout] = useState(false);
+  const [demo, setDemo] = useState<'ask' | 'busy' | 'done' | string | null>(null);
   const s = state.settings;
   const people = s.allowedContactIds.map(contactName).join(', ') || 'No one yet';
   const apps = s.allowedAppIds.map(appName).join(', ') || 'None yet';
@@ -54,6 +55,30 @@ export default function Settings() {
         />
       </Group>
 
+      {cloud && state.user?.cloud ? (
+        <Group>
+          <Row
+            left={<Badge icon="bar-chart-2" size={28} />}
+            label="Add demo history"
+            sub={demo === 'busy' ? 'Adding…' : demo === 'done' ? 'Added 3 weeks of sample focus and sleep' : demo && demo !== 'ask' ? demo : 'For demos: 3 weeks of sample focus and sleep'}
+            onPress={() => setDemo('ask')}
+          />
+        </Group>
+      ) : null}
+
+      <Dialog
+        visible={demo === 'ask'}
+        icon="bar-chart-2"
+        title="Add demo history?"
+        body="This adds 3 weeks of sample focus sessions and duck sleep data to this account, so the charts have something to show."
+        confirm="Add history"
+        onCancel={() => setDemo(null)}
+        onConfirm={async () => {
+          setDemo('busy');
+          const r = await actions.loadDemoHistory();
+          setDemo(r.ok ? 'done' : r.error);
+        }}
+      />
       <Dialog
         visible={logout}
         icon="log-out"
