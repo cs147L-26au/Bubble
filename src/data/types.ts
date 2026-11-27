@@ -17,6 +17,9 @@ export interface AppInfo {
   name: string;      // e.g. "Instagram"
   kind: 'distracting' | 'essential'; // distracting = can be blocked; essential = can always get through
   icon?: string;     // Feather icon name for essential apps
+  extra?: boolean;   // "Add an app" list: apps you can add besides the main picker
+  letter?: string;   // shown instead of a logo when we have no picture for the app
+  color?: string;
 }
 
 /** A person who can still reach the user during focus time. */
@@ -34,6 +37,7 @@ export interface FocusSettings {
   useCalendar: boolean;         // "choose the calendar option" (Wizard of Oz for now)
   blockingEnabled: boolean;     // master switch; turning it off asks first (HE #35)
   calendarIds: string[];        // calendars chosen on "Calendar connected"
+  notificationPrefs?: Record<string, boolean>; // Settings · Notifications switches
 }
 
 export interface UserProfile {
@@ -42,6 +46,7 @@ export interface UserProfile {
   email: string;
   createdAt: string; // ISO date
   cloud?: boolean;   // true = account lives in Supabase and changes sync
+  passwordChangedAt?: string; // for "Password · Last changed in October" (Settings · Account)
 }
 
 /** What still needs to reach Supabase. Saved with the state so nothing is lost offline. */
@@ -57,13 +62,22 @@ export type DuckConnection = 'unpaired' | 'pairing' | 'paired';
 
 export type ItemCategory = 'background' | 'hat' | 'outfit' | 'accessory';
 
+/** One line of the coin wallet's "Recent" list: coins earned or spent. */
+export interface CoinEvent {
+  id: string;
+  label: string;      // "Blocked hours kept · 9 AM–12 PM", "Stanford Hat"
+  amount: number;     // +12 earned, −10 spent
+  at: string;         // ISO date-time
+}
+
 export interface DuckState {
   name: string;
   connection: DuckConnection;
   accessories: string[];                               // legacy, unused
-  coins: number;                                       // "Balance $70" in My Duck
+  coins: number;                                       // 70 = the balance in the Figma
   owned: string[];                                     // item ids bought
   wearing: Partial<Record<ItemCategory, string>>;      // one item per category
+  coinEvents?: CoinEvent[];                            // newest first, wallet "Recent"
 }
 
 /** One finished (or abandoned) focus session. Feeds stats and duck health (Task 3). */

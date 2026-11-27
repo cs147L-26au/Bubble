@@ -5,10 +5,12 @@
 import { Feather } from '@expo/vector-icons';
 import { usePathname, useRouter } from 'expo-router';
 import React from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, TextInputProps, View, ViewStyle } from 'react-native';
+import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, TextInputProps, View, ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, font, radius, type } from '../theme';
 import Duck, { DuckLook } from './Duck';
+
+const DUCK_ART = require('../../assets/duck/duck.png');
 
 export type IconName = keyof typeof Feather.glyphMap;
 
@@ -41,6 +43,11 @@ export function Screen({
 
 /* ---------- Buttons ---------- */
 
+/**
+ * The one button in the Figma. Full-size buttons hug their label and sit centered
+ * (that is the design system's default); pass `wide` for the few screens where the
+ * Figma shows a button stretched across the page. Small buttons are unchanged.
+ */
 export function Button({
   label,
   onPress,
@@ -48,16 +55,21 @@ export function Button({
   disabled = false,
   icon,
   small,
+  wide,
+  tone,
 }: {
   label: string;
   onPress: () => void;
-  kind?: 'primary' | 'secondary' | 'white' | 'text';
+  kind?: 'primary' | 'secondary' | 'white' | 'text' | 'danger';
   disabled?: boolean;
   icon?: IconName;
   small?: boolean;
+  wide?: boolean;
+  /** Red label on a light button (the destructive half of a dialog). */
+  tone?: 'danger';
 }) {
   const bg = kind === 'primary' ? colors.ink : kind === 'secondary' ? colors.card : kind === 'white' ? colors.white : 'transparent';
-  const fg = kind === 'primary' ? colors.white : kind === 'text' ? colors.inkSoft : colors.ink;
+  const fg = kind === 'primary' ? colors.white : tone === 'danger' ? colors.danger : kind === 'danger' ? colors.danger : kind === 'text' ? colors.inkSoft : colors.ink;
   return (
     <Pressable
       onPress={onPress}
@@ -67,12 +79,70 @@ export function Button({
       style={({ pressed }) => [
         small ? st.btnSmall : st.btn,
         kind === 'text' && { minHeight: 44 },
+        !small && wide ? { alignSelf: 'stretch' } : null,
         { backgroundColor: bg, opacity: disabled ? 0.35 : pressed ? 0.85 : 1 },
       ]}
     >
       <Text style={[st.btnText, (small || kind === 'text') && { fontSize: 14 }, { color: fg }]}>{label}</Text>
       {icon ? <Feather name={icon} size={small ? 14 : 16} color={fg} style={{ marginLeft: 6 }} /> : null}
     </Pressable>
+  );
+}
+
+/* ---------- Switch ---------- */
+
+/** The Figma's switch: black when on, grey when off. */
+export function Toggle({ value, onChange, label }: { value: boolean; onChange?: (v: boolean) => void; label: string }) {
+  return (
+    <Pressable
+      onPress={() => onChange?.(!value)}
+      accessibilityRole="switch"
+      accessibilityState={{ checked: value }}
+      accessibilityLabel={label}
+      hitSlop={6}
+      style={({ pressed }) => [st.switchTrack, { backgroundColor: value ? colors.ink : colors.switchOff, opacity: pressed ? 0.85 : 1 }]}
+    >
+      <View style={[st.switchKnob, value ? { alignSelf: 'flex-end' } : { alignSelf: 'flex-start' }]} />
+    </Pressable>
+  );
+}
+
+/* ---------- Section label (BLOCKING, WHO GETS THROUGH…) ---------- */
+
+export function SectionLabel({ children, style }: { children: React.ReactNode; style?: ViewStyle }) {
+  return <Text style={[type.caption, { color: colors.inkSoft, fontFamily: font.semibold, fontSize: 12, letterSpacing: 0.96, marginTop: 6, marginBottom: 8 }, style]}>{children}</Text>;
+}
+
+/* ---------- Duck coins ---------- */
+
+/** A duck coin: yellow disc with the duck stamped on it. */
+export function Coin({ size = 18 }: { size?: number }) {
+  return (
+    <View style={[st.coin, { width: size, height: size, borderRadius: size / 2, borderWidth: Math.max(1, size * 0.09) }]}>
+      <Image source={DUCK_ART} style={{ width: size * 0.66, height: size * 0.66 * (600 / 558), tintColor: colors.white }} resizeMode="contain" />
+    </View>
+  );
+}
+
+/** A balance chip: coin then number ("70"), as in the My duck header and the wallet. */
+export function CoinChip({ amount, size = 16 }: { amount: number | string; size?: number }) {
+  return (
+    <View style={st.coinChip}>
+      <Coin size={size} />
+      <Text style={{ fontFamily: font.semibold, fontSize: 13, color: colors.ink }}>{amount}</Text>
+    </View>
+  );
+}
+
+/** "+12" / "−10" with a coin, right-aligned on wallet rows. */
+export function CoinDelta({ amount }: { amount: number }) {
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+      <Text style={{ fontFamily: font.semibold, fontSize: 14, color: amount < 0 ? colors.danger : colors.ink }}>
+        {amount < 0 ? `−${Math.abs(amount)}` : `+${amount}`}
+      </Text>
+      <Coin size={16} />
+    </View>
   );
 }
 
@@ -357,6 +427,7 @@ export function Dialog({
   confirm,
   onCancel,
   onConfirm,
+  cancelDanger,
   children,
 }: {
   visible: boolean;
@@ -367,6 +438,8 @@ export function Dialog({
   confirm: string;
   onCancel: () => void;
   onConfirm: () => void;
+  /** Destructive cancel label in red ("Delete" in "Delete your account?"). */
+  cancelDanger?: boolean;
   children?: React.ReactNode;
 }) {
   return (
@@ -379,10 +452,10 @@ export function Dialog({
           {children}
           <View style={{ flexDirection: 'row', gap: 10, marginTop: 20, alignSelf: 'stretch' }}>
             <View style={{ flex: 1 }}>
-              <Button label={cancel} kind="secondary" small onPress={onCancel} />
+              <Button label={cancel} kind="secondary" tone={cancelDanger ? 'danger' : undefined} wide onPress={onCancel} />
             </View>
             <View style={{ flex: 1 }}>
-              <Button label={confirm} small onPress={onConfirm} />
+              <Button label={confirm} wide onPress={onConfirm} />
             </View>
           </View>
         </View>
@@ -416,10 +489,14 @@ export function useInSettings(): boolean {
 const st = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.bg },
   content: { paddingHorizontal: 22, paddingTop: 8, paddingBottom: 24 },
-  footer: { paddingHorizontal: 22, paddingBottom: 8, paddingTop: 8, gap: 10 },
-  btn: { minHeight: 54, borderRadius: radius.pill, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24 },
+  footer: { alignItems: 'center', paddingHorizontal: 22, paddingBottom: 8, paddingTop: 8, gap: 10 },
+  btn: { minHeight: 54, borderRadius: radius.pill, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', alignSelf: 'center', paddingHorizontal: 36 },
   btnSmall: { minHeight: 42, borderRadius: radius.pill, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
   btnText: { fontFamily: font.semibold, fontSize: 16 },
+  switchTrack: { width: 51, height: 31, borderRadius: 999, justifyContent: 'center', paddingHorizontal: 2 },
+  switchKnob: { width: 27, height: 27, borderRadius: 14, backgroundColor: colors.white, shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 3, shadowOffset: { width: 0, height: 1 } },
+  coin: { backgroundColor: colors.marker, borderColor: colors.butterDeep, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  coinChip: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: colors.butterDeep, borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 6 },
   header: { flexDirection: 'row', alignItems: 'center', marginBottom: 18, minHeight: 44 },
   progress: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, marginLeft: 14 },
   bar: { flex: 1, height: 3, borderRadius: 2, backgroundColor: colors.line },

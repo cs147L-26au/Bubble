@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Text, View } from 'react-native';
 import { Badge, Button, Chevron, DetailHeader, Dialog, DuckCard, Group, Note, Row, Screen } from '../../components/ui';
 import { useBubble } from '../../data/BubbleStore';
-import { colors, font } from '../../theme';
+import { colors, font, type } from '../../theme';
 
 /** "Online" if the duck checked in within 5 minutes. */
 function seen(lastSeenAt: string | null): { online: boolean; text: string } {
@@ -23,12 +23,32 @@ export default function DuckDevice() {
   const device = state.device ?? null;
   const paired = state.duck.connection === 'paired';
   const status = device ? seen(device.lastSeenAt) : null;
+
+  // S8c · No duck connected: the grey card, the explanation, and one way forward.
+  if (!paired && !device) {
+    return (
+      <Screen footer={<Button label="Pair a duck" wide onPress={() => router.push('/settings/pair')} />}>
+        <DetailHeader title="Duck & device" />
+        <DuckCard height={230} size={130} grey />
+        <Text style={[type.h2, { textAlign: 'center', marginBottom: 8 }]}>No duck connected</Text>
+        <Text style={[type.body, { textAlign: 'center', color: colors.inkSoft }]}>
+          Blocking still works on your phone. Pair a duck to bring {state.duck.name} back to your desk.
+        </Text>
+        {cloud && state.user?.cloud ? (
+          <Group style={{ marginTop: 18 }}>
+            <Row left={<Badge icon="wifi" size={28} />} label="Link your duck over Wi-Fi" sub="Use the ID and code under your duck" right={<Chevron />} onPress={() => router.push('/settings/link-duck')} />
+          </Group>
+        ) : null}
+      </Screen>
+    );
+  }
+
   return (
     <Screen footer={paired ? <Button label="Disconnect duck" kind="secondary" onPress={() => setAsk(true)} /> : undefined}>
       <DetailHeader title="Duck & device" />
-      <DuckCard height={230} size={130} look={paired ? 'healthy' : 'sick'} grey={!paired}>
+      <DuckCard height={230} size={130} look={paired ? 'healthy' : 'okay'} grey={!paired}>
         <View style={{ position: 'absolute', left: 16, bottom: 14 }}>
-          <Text style={{ fontFamily: font.semibold, fontSize: 15, color: colors.ink }}>{device?.name ?? 'Duck'}</Text>
+          <Text style={{ fontFamily: font.semibold, fontSize: 15, color: colors.ink }}>{device?.name ?? state.duck.name}</Text>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
             <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: (status ? status.online : paired) ? colors.indigo : colors.inkMuted }} />
             <Text style={{ fontFamily: font.regular, fontSize: 11, color: colors.inkSoft }}>{status ? status.text : paired ? 'Connected' : 'Not connected'}</Text>
@@ -43,9 +63,6 @@ export default function DuckDevice() {
       ) : (
         <Group>
           <Row left={<Badge icon="bluetooth" size={28} />} label={paired ? 'Pair another duck' : 'Pair your duck'} right={<Chevron />} onPress={() => router.push('/settings/pair')} />
-          {cloud && state.user?.cloud ? (
-            <Row left={<Badge icon="wifi" size={28} />} label="Link your duck over Wi-Fi" sub="Use the ID and code under your duck" right={<Chevron />} onPress={() => router.push('/settings/link-duck')} />
-          ) : null}
         </Group>
       )}
       {device ? <Note icon="moon">Rest your phone on your duck at night and during breaks. Press its button to start or end a focus session.</Note> : null}

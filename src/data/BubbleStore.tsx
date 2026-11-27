@@ -10,12 +10,15 @@
 //   actions.setBlockedApps(['instagram', 'tiktok']);
 
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import * as Linking from 'expo-linking';
 import { AppState } from 'react-native';
-import { BubbleState, DayOfWeek, DuckDevice, DuckHealth, DuckSignal, FocusBlock, FocusSession, FocusSettings, HealthDay, ItemCategory, SyncState } from './types';
+import { BubbleState, CoinEvent, DayOfWeek, DuckDevice, DuckHealth, DuckSignal, FocusBlock, FocusSession, FocusSettings, HealthDay, ItemCategory, SyncState } from './types';
 import { CLEAN_SYNC, DEFAULT_DUCK, DEFAULT_SETTINGS, initialState, loadState, resetState, saveState } from './storage';
 import { claimDuck, listenToDuck, pullAll, pullDuck, pushChanges, seedDemoHistory, unpairDuck } from './cloud';
 import { cloudEnabled, supabase } from './supabase';
 import { computeHealthDay, dayKey } from './duckHealth';
+import { formatMinute } from './format';
+import { SHOP } from './sampleData';
 
 const SIGNAL_KEEP_MS = 30 * 86_400_000;
 /** Minutes of focus the duck's button starts (same as "Start" on Home). */
@@ -90,6 +93,10 @@ interface BubbleActions {
   signUp(name: string, email: string, password: string): Promise<AuthResult>;
   signIn(email: string, password: string): Promise<AuthResult>;
   resetPassword(email: string): Promise<AuthResult>;
+  /** "Email sent again": send the sign-up confirmation a second time (A5 · Email sent again). */
+  resendConfirmation(email: string): Promise<AuthResult>;
+  /** A7 · Set a new password, after the reset link. */
+  updatePassword(password: string, currentPassword?: string): Promise<AuthResult>;
   signOut(): Promise<void>;
   /** Local-only account (no Supabase). Kept for older screens. */
   createAccount(name: string, email: string): void;
@@ -119,6 +126,10 @@ interface BubbleActions {
   setAccessories(items: string[]): void;
   buyItem(id: string, price: number): boolean;
   wearItem(category: ItemCategory, id: string | undefined): void;
+  /** B4b · Name your duck / Settings · Duck's name. */
+  setDuckName(name: string): void;
+  /** Settings · Notifications switch. */
+  setNotificationPref(key: string, on: boolean): void;
   // Sync + testing
   syncNow(): Promise<void>;
   resetAll(): Promise<void>;
@@ -311,10 +322,36 @@ export function BubbleProvider({ children }: { children: React.ReactNode }) {
       resetPassword: async (email) => {
         if (!supabase) return { ok: false, error: 'Password reset is available for cloud accounts only.' };
         try {
-          const { error } = await supabase.auth.resetPasswordForEmail(email);
+          const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: Linking.createURL('new-password') });
           return error ? { ok: false, error: error.message } : { ok: true };
         } catch (e) {
           return { ok: false, error: `Couldn't send the reset email. ${errMsg(e)}` };
+        }
+      },
+      resendConfirmation: async (email) => {
+        if (!supabase) return { ok: false, error: 'Resending the email needs a cloud account.' };
+        try {
+          const { error } = await supabase.auth.resend({ type: 'signup', email });
+          return error ? { ok: false, error: error.message } : { ok: true };
+        } catch (e) {
+          return { ok: false, error: `Couldn't send the email again. ${errMsg(e)}` };
+        }
+      },
+      updatePassword: async (password, currentPassword) => {
+        if (!supabase) return { ok: false, error: 'Changing a password needs a cloud account.' };
+        try {
+          const email = stateRef.current.user?.email;
+          if (currentPassword && email) {
+            // Supabase has no "is this my old password?" call, so sign in again to check it.
+            const { error: wrong } = await supabase.auth.signInWithPassword({ email, password: currentPassword });
+            if (wrong) return { ok: false, error: 'Current password is incorrect.' };
+          }
+          const { error } = await supabase.auth.updateUser({ password });
+          if (error) return { ok: false, error: error.message };
+          update((s) => (s.user ? { ...s, user: { ...s.user, passwordChangedAt: new Date().toISOString() } } : s), { profile: true });
+          return { ok: true };
+        } catch (e) {
+          return { ok: false, error: `Couldn't save the new password. ${errMsg(e)}` };
         }
       },
       signOut: async () => {
@@ -355,8 +392,21 @@ export function BubbleProvider({ children }: { children: React.ReactNode }) {
           distractedMinutes: 0,
         };
         const coins = coinsFor(session.focusedMinutes);
+        const startedAt = new Date(session.start);
+        const endedAt = new Date(session.end);
+        const event: CoinEvent = {
+          id: uid('coin'),
+          label: `Blocked hours kept · ${formatMinute(startedAt.getHours() * 60 + startedAt.getMinutes())} – ${formatMinute(endedAt.getHours() * 60 + endedAt.getMinutes())}`,
+          amount: coins,
+          at: endedAt.toISOString(),
+        };
         update(
-          (s) => ({ ...s, activeSession: null, sessions: [...s.sessions, session], duck: { ...s.duck, coins: s.duck.coins + coins } }),
+          (s) => ({
+            ...s,
+            activeSession: null,
+            sessions: [...s.sessions, session],
+            duck: { ...s.duck, coins: s.duck.coins + coins, coinEvents: coins > 0 ? [event, ...(s.duck.coinEvents ?? [])].slice(0, 30) : s.duck.coinEvents },
+          }),
           { sessionId: session.id, duck: coins > 0 },
         );
         return coins;
@@ -400,10 +450,14 @@ export function BubbleProvider({ children }: { children: React.ReactNode }) {
       buyItem: (id, price) => {
         const d = stateRef.current.duck;
         if (d.coins < price || d.owned.includes(id)) return false;
-        setDuck((x) => ({ ...x, coins: x.coins - price, owned: [...x.owned, id] }));
+        const item = SHOP.find((x) => x.id === id);
+        const event: CoinEvent = { id: uid('coin'), label: item?.name ?? id, amount: -price, at: new Date().toISOString() };
+        setDuck((x) => ({ ...x, coins: x.coins - price, owned: [...x.owned, id], coinEvents: price > 0 ? [event, ...(x.coinEvents ?? [])].slice(0, 30) : x.coinEvents }));
         return true;
       },
       wearItem: (category, id) => setDuck((d) => ({ ...d, wearing: { ...d.wearing, [category]: id } })),
+      setDuckName: (name) => setDuck((d) => ({ ...d, name })),
+      setNotificationPref: (key, on) => setSettings({ notificationPrefs: { ...(stateRef.current.settings.notificationPrefs ?? {}), [key]: on } }),
       syncNow: () => flush(true),
       resetAll: async () => {
         if (supabase) await supabase.auth.signOut().catch(() => {});

@@ -86,9 +86,10 @@ export function goalDaysLast(sessions: FocusSession[], n: number, now = new Date
   return Array.from({ length: n }, (_, i) => good.has(dayKey(addDays(startOfDay(now), i - (n - 1)))));
 }
 
+/** The Figma's bands: 75+ healthy, 50+ okay ("Okay · 50" / "Healthy · 75" on Duck's health). */
 export function moodFor(score: number): DuckMood {
-  if (score >= 70) return 'healthy';
-  if (score >= 40) return 'okay';
+  if (score >= 75) return 'healthy';
+  if (score >= 50) return 'okay';
   return 'sick';
 }
 

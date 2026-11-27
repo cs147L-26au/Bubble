@@ -13,6 +13,15 @@ export const APPS: AppInfo[] = [
   { id: 'linkedin', name: 'LinkedIn', kind: 'distracting' },
   { id: 'snapchat', name: 'Snapchat', kind: 'distracting' },
   { id: 'reddit', name: 'Reddit', kind: 'distracting' },
+  // "Add an app" (C1b): apps you can add besides the seven above. iOS gives a prototype no
+  // way to read the phone's real app list, so these stand in, with a letter tile instead of a logo.
+  { id: 'facebook', name: 'Facebook', kind: 'distracting', extra: true, letter: 'f', color: '#1877F2' },
+  { id: 'pinterest', name: 'Pinterest', kind: 'distracting', extra: true, letter: 'P', color: '#E60023' },
+  { id: 'discord', name: 'Discord', kind: 'distracting', extra: true, letter: 'D', color: '#5865F2' },
+  { id: 'twitch', name: 'Twitch', kind: 'distracting', extra: true, letter: 'T', color: '#9146FF' },
+  { id: 'netflix', name: 'Netflix', kind: 'distracting', extra: true, letter: 'N', color: '#E50914' },
+  { id: 'threads', name: 'Threads', kind: 'distracting', extra: true, letter: 'T', color: '#1C1A17' },
+  { id: 'bereal', name: 'BeReal', kind: 'distracting', extra: true, letter: 'B', color: '#1C1A17' },
   { id: 'phone', name: 'Phone calls', kind: 'essential', icon: 'phone' },
   { id: 'messages', name: 'Messages', kind: 'essential', icon: 'message-square' },
   { id: 'calendar', name: 'Calendar', kind: 'essential', icon: 'calendar' },
@@ -24,9 +33,11 @@ export const APPS: AppInfo[] = [
   { id: 'canvas', name: 'Canvas', kind: 'essential' },
   { id: 'whatsapp', name: 'WhatsApp', kind: 'essential' },
 ];
-export const BLOCKABLE = APPS.filter((a) => a.kind === 'distracting');
+export const BLOCKABLE = APPS.filter((a) => a.kind === 'distracting' && !a.extra);
+export const EXTRA_BLOCKABLE = APPS.filter((a) => a.kind === 'distracting' && a.extra);
 export const ESSENTIAL = APPS.filter((a) => a.kind === 'essential');
-export const appName = (id: string) => APPS.find((a) => a.id === id)?.name ?? id;
+export const appInfo = (id: string) => APPS.find((a) => a.id === id);
+export const appName = (id: string) => appInfo(id)?.name ?? id;
 
 export const CONTACTS: Contact[] = [
   { id: 'alex', name: 'Alex Chen' },
@@ -47,7 +58,7 @@ export const CALENDARS = [
   { id: 'work', name: 'Work calendar' },
 ];
 
-/** My Duck shop. Prices are in duck coins ("Balance $70"). */
+/** My Duck shop. Prices are in duck coins (the balance is the 70 in the Figma). */
 export interface ShopItem {
   id: string;
   name: string;
@@ -65,7 +76,7 @@ export const SHOP: ShopItem[] = [
   { id: 'hat-cowboy', name: 'Cowboy hat', category: 'hat', price: 15, emoji: '🤠' },
   { id: 'outfit-dress', name: 'Green Dress', category: 'outfit', price: 0, emoji: '👗' },
   { id: 'outfit-ninja', name: 'Ninja attire', category: 'outfit', price: 25, emoji: '🥷' },
-  { id: 'outfit-dino', name: 'Dinosaur costume', category: 'outfit', price: 30, emoji: '🦖' },
+  { id: 'outfit-dino', name: 'Dinosaur costume', category: 'outfit', price: 90, emoji: '🦖' },
   { id: 'acc-sunglasses', name: 'Sunglasses', category: 'accessory', price: 0, emoji: '🕶️' },
   { id: 'acc-star', name: 'Star necklace', category: 'accessory', price: 7, emoji: '⭐' },
   { id: 'acc-bowtie', name: 'Blue Bowtie', category: 'accessory', price: 9, emoji: '🎀' },

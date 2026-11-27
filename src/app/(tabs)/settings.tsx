@@ -1,110 +1,103 @@
-// Flow 10 · Settings, as in the Figma. Log out asks first.
+// Flow 10 · Settings (S1 in the Figma): BLOCKING / WHO GETS THROUGH / MY DUCK / YOU.
+// The Blocking switch asks before it turns off (Turning it off lowers the duck's health),
+// and the account rows (log out, delete, sync) now live on S9 · Account.
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, ScrollView, Text } from 'react-native';
+import { ScrollView } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { TAB_BAR_SPACE } from '../../components/TabBar';
-import { Badge, Button, Chevron, Dialog, Group, Row, Title } from '../../components/ui';
-import { hasPendingSync, useBubble } from '../../data/BubbleStore';
+import { Badge, Chevron, Dialog, Group, Row, SectionLabel, Title, Toggle } from '../../components/ui';
+import { useBubble } from '../../data/BubbleStore';
+import { DAY_NAME, formatMinute } from '../../data/format';
 import { appName, contactName } from '../../data/sampleData';
-import { colors, type } from '../../theme';
+import { DayOfWeek, FocusBlock } from '../../data/types';
+import { colors } from '../../theme';
+
+/** The first block that starts after now, looking a week ahead. */
+function nextStart(blocks: FocusBlock[], now = new Date()): { minute: number; when: string } | null {
+  const today = now.getDay();
+  const nowMinute = now.getHours() * 60 + now.getMinutes();
+  for (let offset = 0; offset < 7; offset++) {
+    const day = ((today + offset) % 7) as DayOfWeek;
+    const later = blocks
+      .filter((b) => b.days.includes(day) && (offset > 0 || b.startMinute > nowMinute))
+      .sort((a, b) => a.startMinute - b.startMinute);
+    if (later.length) {
+      const when = offset === 0 ? '' : offset === 1 ? ' tomorrow' : ` ${DAY_NAME[day]}`;
+      return { minute: later[0].startMinute, when };
+    }
+  }
+  return null;
+}
 
 export default function Settings() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { state, actions, cloud, syncing } = useBubble();
-  const [logout, setLogout] = useState(false);
-  const [demo, setDemo] = useState<'ask' | 'busy' | 'done' | string | null>(null);
+  const { state, activeBlock, nextBlock, actions } = useBubble();
+  const [askOff, setAskOff] = useState(false);
   const s = state.settings;
+  const duck = state.duck.name;
   const people = s.allowedContactIds.map(contactName).join(', ') || 'No one yet';
   const apps = s.allowedAppIds.map(appName).join(', ') || 'None yet';
-  const pending = hasPendingSync(state.sync);
-  const syncStatus = !cloud ? 'Saved on this phone'
-    : !state.user?.cloud ? 'Not signed in to sync'
-    : syncing ? 'Syncing…'
-    : state.sync.error ? 'Couldn’t sync'
-    : pending ? 'Changes waiting to sync'
-    : state.sync.lastSyncedAt ? 'Synced to your account'
-    : 'Ready to sync';
+  const later = nextStart(s.focusBlocks);
+  const blockingLine = s.blockingEnabled
+    ? activeBlock
+      ? `On · until ${formatMinute(activeBlock.endMinute)}`
+      : nextBlock
+        ? `On · next block at ${formatMinute(nextBlock.startMinute)}`
+        : 'On · no blocks left today'
+    : later
+      ? `Off · back on${later.when} at ${formatMinute(later.minute)}`
+      : 'Off · no hours set';
+  const offCount = s.blockedAppIds.length;
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: colors.bg }} contentContainerStyle={{ paddingHorizontal: 22, paddingTop: insets.top + 14, paddingBottom: TAB_BAR_SPACE }}>
+    <ScrollView style={{ flex: 1, backgroundColor: colors.bg }} contentContainerStyle={{ paddingHorizontal: 22, paddingTop: insets.top + 14, paddingBottom: TAB_BAR_SPACE }} showsVerticalScrollIndicator={false}>
       <Title big title="Settings" highlight="Settings" />
-      <Section title="FOCUS SETTINGS" />
+
+      <SectionLabel>BLOCKING</SectionLabel>
       <Group>
-        <Row left={<Badge icon="grid" size={28} />} label="Change blocked apps" sub={s.blockingEnabled ? undefined : 'App blocking is off'} right={<Chevron />} onPress={() => router.push('/settings/blocked')} />
-        <Row left={<Badge icon="clock" size={28} />} label="Change blocking times" right={<Chevron />} onPress={() => router.push('/settings/hours')} />
-      </Group>
-      <Section title="NOTIFICATION SETTINGS" />
-      <Group>
-        <Row left={<Badge icon="user" size={28} />} label="Allow notifications from" sub={people} right={<Chevron />} onPress={() => router.push('/settings/people')} />
-        <Row left={<Badge icon="message-square" size={28} />} label="Apps that always get through" sub={apps} right={<Chevron />} onPress={() => router.push('/settings/apps')} />
-      </Group>
-      <Section title="MY DUCK" />
-      <Group>
-        <Row left={<Badge icon="home" size={28} />} label="Duck & device" right={<Chevron />} onPress={() => router.push('/settings/duck')} />
-      </Group>
-      <Section title="ACCOUNT" />
-      <Group>
-        <Row left={<Badge icon="mail" size={28} />} label={state.user?.email ?? 'you@email.com'} right={<Button label="Log out" kind="white" small onPress={() => setLogout(true)} />} />
         <Row
-          left={<Badge icon={!cloud || !state.user?.cloud ? 'smartphone' : state.sync.error ? 'cloud-off' : 'cloud'} size={28} />}
-          label={syncStatus}
-          sub={syncText(state.sync, cloud, !!state.user?.cloud, pending, syncing)}
-          right={syncing ? <ActivityIndicator color={colors.ink} /> : cloud && state.user?.cloud ? <Button label="Sync now" kind="white" small onPress={actions.syncNow} /> : undefined}
+          left={<Badge icon="lock" size={32} />}
+          label="Blocking"
+          sub={blockingLine}
+          right={<Toggle value={s.blockingEnabled} label="Blocking" onChange={(on) => (on ? actions.setBlockingEnabled(true) : setAskOff(true))} />}
         />
+        <Row left={<Badge icon="grid" size={32} />} label="Blocked apps" right={<Chevron />} onPress={() => router.push('/settings/blocked')} />
+        <Row left={<Badge icon="clock" size={32} />} label="Blocked hours" right={<Chevron />} onPress={() => router.push('/settings/hours')} />
       </Group>
 
-      {cloud && state.user?.cloud ? (
-        <Group>
-          <Row
-            left={<Badge icon="bar-chart-2" size={28} />}
-            label="Add demo history"
-            sub={demo === 'busy' ? 'Adding…' : demo === 'done' ? 'Added 3 weeks of sample focus and sleep' : demo && demo !== 'ask' ? demo : 'For demos: 3 weeks of sample focus and sleep'}
-            onPress={() => setDemo('ask')}
-          />
-        </Group>
-      ) : null}
+      <SectionLabel>WHO GETS THROUGH</SectionLabel>
+      <Group>
+        <Row left={<Badge icon="bell" size={32} />} label="Allow notifications from" sub={people} right={<Chevron />} onPress={() => router.push('/settings/people')} />
+        <Row left={<Badge icon="message-square" size={32} />} label="Apps that always get through" sub={apps} right={<Chevron />} onPress={() => router.push('/settings/apps')} />
+      </Group>
+
+      <SectionLabel>MY DUCK</SectionLabel>
+      <Group>
+        <Row left={<Badge icon="circle" size={32} />} label={duck} sub="Duck’s name" right={<Chevron />} onPress={() => router.push('/settings/name')} />
+        <Row left={<Badge icon="bluetooth" size={32} />} label="Duck & device" right={<Chevron />} onPress={() => router.push('/settings/duck')} />
+      </Group>
+
+      <SectionLabel>YOU</SectionLabel>
+      <Group>
+        <Row left={<Badge icon="user" size={32} />} label="Account" sub={state.user?.email ?? 'you@email.com'} right={<Chevron />} onPress={() => router.push('/settings/account')} />
+        <Row left={<Badge icon="bell" size={32} />} label="Notifications" right={<Chevron />} onPress={() => router.push('/settings/notifications')} />
+      </Group>
 
       <Dialog
-        visible={demo === 'ask'}
-        icon="bar-chart-2"
-        title="Add demo history?"
-        body="This adds 3 weeks of sample focus sessions and duck sleep data to this account, so the charts have something to show."
-        confirm="Add history"
-        onCancel={() => setDemo(null)}
-        onConfirm={async () => {
-          setDemo('busy');
-          const r = await actions.loadDemoHistory();
-          setDemo(r.ok ? 'done' : r.error);
+        visible={askOff}
+        icon="lock"
+        title="Turn off blocking?"
+        body={`${offCount ? `Your ${offCount} apps` : 'Your blocked apps'} will open right away. Using them during your blocked hours lowers ${duck}’s health.`}
+        cancel="Turn off"
+        confirm="Keep blocking"
+        onCancel={() => {
+          setAskOff(false);
+          actions.setBlockingEnabled(false);
         }}
-      />
-      <Dialog
-        visible={logout}
-        icon="log-out"
-        title="Log out of Bubble?"
-        body={cloud && state.user?.cloud ? "You'll need to log in again to use Bubble. Your data stays saved in your account." : "You'll need to set up Bubble again. This clears your data on this phone."}
-        confirm="Log out"
-        onCancel={() => setLogout(false)}
-        onConfirm={async () => {
-          setLogout(false);
-          await actions.signOut();
-          router.replace('/(onboarding)/welcome');
-        }}
+        onConfirm={() => setAskOff(false)}
       />
     </ScrollView>
   );
-}
-
-const Section = ({ title }: { title: string }) => <Text style={[type.caption, { marginBottom: 8, marginTop: 4 }]}>{title}</Text>;
-
-function syncText(sync: { lastSyncedAt: string | null; error: string | null }, cloud: boolean, signedIn: boolean, pending: boolean, syncing: boolean) {
-  if (!cloud) return 'Add Supabase keys to .env to sync across devices';
-  if (!signedIn) return 'Log out and log in again to turn on sync';
-  if (syncing) return pending ? 'Uploading changes to your account' : 'Checking your connection to Supabase';
-  if (sync.error) return sync.error;
-  if (pending) return 'Saved on this phone. Waiting to upload.';
-  if (!sync.lastSyncedAt) return 'Waiting for the first sync';
-  const mins = Math.round((Date.now() - new Date(sync.lastSyncedAt).getTime()) / 60000);
-  return mins < 1 ? 'Last synced just now' : `Last synced ${mins} min ago`;
 }

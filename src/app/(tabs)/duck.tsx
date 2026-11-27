@@ -1,12 +1,14 @@
 // Flow 9 · My duck: "Customize your pet". Backgrounds, hats, outfits, accessories.
 // Items you own say Use/Wear; others say Buy and ask first (HE #42: the price is shown in the dialog).
+// Prices and the balance are duck coins; the balance chip opens the wallet (/duck/wallet).
 import { Feather } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Duck from '../../components/Duck';
 import { TAB_BAR_SPACE } from '../../components/TabBar';
-import { Bubbles, Dialog, Group, IconName, Row } from '../../components/ui';
+import { Bubbles, Coin, CoinChip, Dialog, Group, IconName, Row } from '../../components/ui';
 import { useBubble } from '../../data/BubbleStore';
 import { SHOP, ShopItem } from '../../data/sampleData';
 import { ItemCategory } from '../../data/types';
@@ -19,13 +21,17 @@ const TABS: { id: ItemCategory; label: string; icon: IconName }[] = [
   { id: 'accessory', label: 'Accessories', icon: 'star' },
 ];
 
+// One dialog that steps through the purchase, so iOS never has to swap two modals mid-animation.
+type Sheet = { step: 'confirm' | 'success' | 'broke'; item: ShopItem };
+
 export default function MyDuck() {
   const insets = useSafeAreaInsets();
+  const router = useRouter();
   const { state, health, actions } = useBubble();
   const [tab, setTab] = useState<ItemCategory>('background');
-  const [buying, setBuying] = useState<ShopItem | null>(null);
-  const [broke, setBroke] = useState(false);
-  const { coins, owned, wearing } = state.duck;
+  const [sheet, setSheet] = useState<Sheet | null>(null);
+  const { coins, owned, wearing, name } = state.duck;
+  const close = () => setSheet(null);
 
   const bg = SHOP.find((i) => i.id === wearing.background)?.swatch ?? colors.butter;
   const worn = (['hat', 'outfit', 'accessory'] as ItemCategory[]).map((c) => SHOP.find((i) => i.id === wearing[c])).filter(Boolean) as ShopItem[];
@@ -37,9 +43,9 @@ export default function MyDuck() {
         <Text style={[type.label, { fontFamily: font.semibold, flex: 1 }]} accessibilityRole="header">
           Customize your pet
         </Text>
-        <View style={st.balance}>
-          <Text style={{ fontFamily: font.semibold, fontSize: 12, color: colors.ink }}>Balance ${coins}</Text>
-        </View>
+        <Pressable onPress={() => router.push('/duck/wallet')} accessibilityRole="button" accessibilityLabel={`${coins} duck coins. Open wallet`} hitSlop={8} style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}>
+          <CoinChip amount={coins} />
+        </Pressable>
       </View>
 
       <View style={[st.stage, { backgroundColor: bg }]}>
@@ -94,9 +100,10 @@ export default function MyDuck() {
               <Text style={st.btnText}>{verb}</Text>
             </Pressable>
           ) : (
-            <Pressable onPress={() => setBuying(item)} accessibilityRole="button" accessibilityLabel={`Buy ${item.name} for $${item.price}`} style={st.buy}>
-              <Feather name="lock" size={11} color={colors.white} />
-              <Text style={[st.btnText, { color: colors.white }]}>Buy · ${item.price}</Text>
+            <Pressable onPress={() => setSheet({ step: coins < item.price ? 'broke' : 'confirm', item })} accessibilityRole="button" accessibilityLabel={`Buy ${item.name} for ${item.price} coins`} style={st.buy}>
+              <Text style={[st.btnText, { color: colors.white }]}>Buy ·</Text>
+              <Coin size={16} />
+              <Text style={[st.btnText, { color: colors.white }]}>{item.price}</Text>
             </Pressable>
           );
           return <Row key={item.id} left={left} label={item.name} right={right} />;
@@ -104,41 +111,53 @@ export default function MyDuck() {
       </Group>
 
       <Dialog
-        visible={!!buying}
+        visible={!!sheet}
         icon="star"
-        title="Are you sure you want to buy this product?"
-        body={`Your current balance is $${coins}.`}
-        cancel="Cancel"
-        confirm="Yes! Buy"
-        onCancel={() => setBuying(null)}
-        onConfirm={() => {
-          if (buying) {
-            const ok = actions.buyItem(buying.id, buying.price);
-            if (ok) actions.wearItem(buying.category, buying.id);
-            else setBroke(true);
-          }
-          setBuying(null);
-        }}
+        {...(sheet?.step === 'success'
+          ? {
+              title: `${name} loves it!`,
+              body: `It’s in ${name}’s closet now. You can swap it anytime.`,
+              cancel: 'Keep shopping',
+              confirm: `Put it on ${name}`,
+              onCancel: close,
+              onConfirm: () => {
+                actions.wearItem(sheet.item.category, sheet.item.id);
+                close();
+              },
+            }
+          : sheet?.step === 'broke'
+            ? {
+                title: `${Math.max(0, sheet.item.price - coins)} more coins to go`,
+                body: `The ${sheet.item.name} costs ${sheet.item.price} coins and you have ${coins}. Keep your blocked hours to earn more.`,
+                cancel: 'How to earn',
+                confirm: 'Got it',
+                onCancel: () => {
+                  close();
+                  router.push('/duck/wallet');
+                },
+                onConfirm: close,
+              }
+            : {
+                title: 'Are you sure you want to buy this product?',
+                body: `Your current balance is ${coins} coins.`,
+                cancel: 'Cancel',
+                confirm: 'Yes! Buy',
+                onCancel: close,
+                onConfirm: () => {
+                  if (!sheet) return;
+                  const ok = actions.buyItem(sheet.item.id, sheet.item.price);
+                  setSheet({ step: ok ? 'success' : 'broke', item: sheet.item });
+                },
+              })}
       >
-        <Text style={[type.label, { alignSelf: 'flex-start', marginTop: 12, fontSize: 14 }]}>Item price: ${buying?.price}</Text>
+        {sheet?.step === 'success' ? <Text style={st.dialogNote}>New balance: {coins} coins</Text> : sheet?.step === 'confirm' ? <Text style={st.dialogNote}>Item price: {sheet.item.price} coins</Text> : null}
       </Dialog>
-      <Dialog
-        visible={broke}
-        icon="alert-circle"
-        title="Not enough coins yet"
-        body="Keep focusing to earn more for your duck."
-        cancel="Close"
-        confirm="Okay"
-        onCancel={() => setBroke(false)}
-        onConfirm={() => setBroke(false)}
-      />
     </ScrollView>
   );
 }
 
 const st = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', marginBottom: 14, minHeight: 40 },
-  balance: { backgroundColor: colors.butterDeep, borderRadius: radius.pill, paddingHorizontal: 12, paddingVertical: 6 },
   stage: { height: 230, borderRadius: radius.lg, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', marginBottom: 12 },
   worn: { position: 'absolute', fontSize: 30 },
   wearing: { position: 'absolute', bottom: 12, left: 14, backgroundColor: colors.white, borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 4 },
@@ -149,4 +168,5 @@ const st = StyleSheet.create({
   tick: { width: 18, height: 18, borderRadius: 9, backgroundColor: colors.ink, alignItems: 'center', justifyContent: 'center' },
   buy: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.ink, borderRadius: radius.pill, paddingHorizontal: 14, paddingVertical: 8 },
   btnText: { fontFamily: font.semibold, fontSize: 12, color: colors.ink },
+  dialogNote: { ...type.label, alignSelf: 'flex-start', marginTop: 12, fontSize: 14, fontFamily: font.semibold },
 });

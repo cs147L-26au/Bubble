@@ -8,6 +8,15 @@ import { cloudEnabled } from './supabase';
 
 const KEY = 'bubble/state/v2'; // v2 = hi-fi Figma data
 
+/** Settings · Notifications, exactly as the Figma shows them (streak is off). */
+export const NOTIFICATION_DEFAULTS: Record<string, boolean> = {
+  beforeBlockedHours: true,
+  duckHealth: true,
+  coinsEarned: true,
+  streak: false,
+  weeklyRecap: true,
+};
+
 export const DEFAULT_SETTINGS: FocusSettings = {
   blockedAppIds: [],
   allowedAppIds: [],
@@ -16,15 +25,17 @@ export const DEFAULT_SETTINGS: FocusSettings = {
   useCalendar: false,
   blockingEnabled: false,
   calendarIds: [],
+  notificationPrefs: NOTIFICATION_DEFAULTS,
 };
 
 export const DEFAULT_DUCK: DuckState = {
-  name: 'Bubble',
+  name: 'Pip',
   connection: 'unpaired',
   accessories: [],
   coins: 70,
   owned: ['bg-blue', 'bg-yellow', 'hat-party', 'outfit-dress', 'acc-sunglasses'],
   wearing: { background: 'bg-yellow' },
+  coinEvents: [],
 };
 
 export const CLEAN_SYNC: SyncState = {
@@ -68,7 +79,7 @@ export async function loadState(): Promise<BubbleState> {
       healthHistory: parsed.healthHistory ?? [],
       device: parsed.device ?? null,
       settings: { ...DEFAULT_SETTINGS, ...parsed.settings },
-      duck: { ...DEFAULT_DUCK, ...parsed.duck },
+      duck: { ...DEFAULT_DUCK, ...parsed.duck, name: parsed.duck?.name === 'Bubble' ? DEFAULT_DUCK.name : parsed.duck?.name ?? DEFAULT_DUCK.name },
       sync: { ...CLEAN_SYNC, ...parsed.sync, dirty: { ...CLEAN_SYNC.dirty, ...parsed.sync?.dirty } },
     };
   } catch {

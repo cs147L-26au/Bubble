@@ -1,18 +1,27 @@
 // Step 3 · Who can always reach you? Contacts by letter, with search (HE #38).
+//
+// Reading the phone's address book is Wizard-of-Oz in this prototype: the "Allow contacts?"
+// dialog stands in for the iOS permission sheet, so "Allow" shows the contacts (D1 · after
+// access, 2067:1636) and "Not Now" leads to the "Bubble can't see your contacts" state
+// (D1 · No contacts access, 2286:1353).
+import * as Linking from 'expo-linking';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { Badge, Button, Check, Dialog, Row, Screen, SearchBox, StepHeader, Title } from '../../components/ui';
 import { useBubble } from '../../data/BubbleStore';
 import { CONTACTS } from '../../data/sampleData';
-import { colors, font, radius } from '../../theme';
+import { colors, font, radius, type } from '../../theme';
+
+/** Where the permission step stands: the stand-in sheet is open, contacts are readable, or access was denied. */
+type Access = 'asking' | 'granted' | 'denied';
 
 export default function People() {
   const router = useRouter();
   const { state, actions } = useBubble();
   const [ids, setIds] = useState<string[]>(state.settings.allowedContactIds);
   const [query, setQuery] = useState('');
-  const [ask, setAsk] = useState(true); // "Allow contacts?" when the screen opens
+  const [access, setAccess] = useState<Access>('asking');
 
   const shown = CONTACTS.filter((c) => c.name.toLowerCase().includes(query.trim().toLowerCase()));
   const letters = [...new Set(shown.map((c) => c.name[0].toUpperCase()))];
@@ -23,43 +32,70 @@ export default function People() {
   };
 
   return (
-    <Screen footer={<Button label="Continue" onPress={next} />}>
+    <Screen footer={<Button label="Next" onPress={next} />}>
       <StepHeader step={3} />
       <Title title="Who can always reach you?" highlight="reach" subtitle="Choose the people who can get through during focus time." />
-      <SearchBox value={query} onChangeText={setQuery} placeholder="Search contacts" />
-      {letters.map((L) => (
-        <View key={L}>
-          <Text style={{ fontFamily: font.medium, fontSize: 11, color: colors.inkSoft, marginBottom: 6, marginLeft: 4 }}>{L}</Text>
-          {shown
-            .filter((c) => c.name[0].toUpperCase() === L)
-            .map((c) => {
-              const on = ids.includes(c.id);
-              return (
-                <View key={c.id} style={{ backgroundColor: colors.card, borderRadius: radius.md, marginBottom: 8, overflow: 'hidden' }}>
-                  <Row
-                    role="checkbox"
-                    selected={on}
-                    left={<Badge letter={c.name[0]} size={28} />}
-                    label={c.name}
-                    right={<Check on={on} />}
-                    onPress={() => setIds((x) => (on ? x.filter((y) => y !== c.id) : [...x, c.id]))}
-                  />
-                </View>
-              );
-            })}
+
+      {access === 'granted' ? (
+        <>
+          <SearchBox value={query} onChangeText={setQuery} placeholder="Search contacts" />
+          {letters.map((L) => (
+            <View key={L}>
+              <Text style={st.letter}>{L}</Text>
+              {shown
+                .filter((c) => c.name[0].toUpperCase() === L)
+                .map((c) => {
+                  const on = ids.includes(c.id);
+                  return (
+                    <View key={c.id} style={st.contact}>
+                      <Row
+                        role="checkbox"
+                        selected={on}
+                        left={<Badge letter={c.name[0]} size={28} />}
+                        label={c.name}
+                        right={<Check on={on} />}
+                        onPress={() => setIds((x) => (on ? x.filter((y) => y !== c.id) : [...x, c.id]))}
+                      />
+                    </View>
+                  );
+                })}
+            </View>
+          ))}
+          {shown.length === 0 ? <Text style={type.body}>No contacts match “{query}”.</Text> : null}
+        </>
+      ) : null}
+
+      {access === 'denied' ? (
+        <View style={st.noAccess}>
+          <Badge icon="user" size={44} />
+          <Text style={[type.h2, st.noAccessTitle]}>Bubble can’t see your contacts</Text>
+          <Text style={[type.small, st.noAccessBody]}>You can still finish setup. Allow access in iOS Settings to choose people who can reach you.</Text>
+          <View style={st.noAccessButton}>
+            {/* Wizard of Oz: the app can't read contacts, but this is the real Settings deep link. */}
+            <Button label="Open iOS Settings" small onPress={() => { void Linking.openSettings().catch(() => {}); }} />
+          </View>
         </View>
-      ))}
-      {shown.length === 0 ? <Text style={{ fontFamily: font.regular, color: colors.inkSoft }}>No contacts match “{query}”.</Text> : null}
+      ) : null}
+
       <Dialog
-        visible={ask}
+        visible={access === 'asking'}
         icon="user"
         title="Allow contacts?"
         body="Choose the people who can always reach you during focus time."
         cancel="Not Now"
         confirm="Allow"
-        onCancel={() => setAsk(false)}
-        onConfirm={() => setAsk(false)}
+        onCancel={() => setAccess('denied')}
+        onConfirm={() => setAccess('granted')}
       />
     </Screen>
   );
 }
+
+const st = StyleSheet.create({
+  letter: { fontFamily: font.medium, fontSize: 11, color: colors.inkSoft, marginBottom: 6, marginLeft: 4 },
+  contact: { backgroundColor: colors.card, borderRadius: radius.md, marginBottom: 8, overflow: 'hidden' },
+  noAccess: { backgroundColor: colors.card, borderRadius: radius.lg, padding: 22, alignItems: 'center' },
+  noAccessTitle: { textAlign: 'center', marginTop: 14 },
+  noAccessBody: { textAlign: 'center', marginTop: 8 },
+  noAccessButton: { marginTop: 18 },
+});
