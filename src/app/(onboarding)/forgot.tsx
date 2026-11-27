@@ -1,7 +1,7 @@
 import { Feather } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { Button, Field, RoundButton, Screen, Title } from '../../components/ui';
 import { useBubble } from '../../data/BubbleStore';
 import { colors, type } from '../../theme';
@@ -12,6 +12,7 @@ export default function Forgot() {
   const params = useLocalSearchParams<{ email?: string }>();
   const [email, setEmail] = useState(params.email ?? '');
   const [sent, setSent] = useState(false);
+  const [resent, setResent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const valid = /\S+@\S+\.\S+/.test(email.trim());
@@ -20,9 +21,13 @@ export default function Forgot() {
     if (!valid || busy) return;
     setBusy(true);
     setError(null);
+    setResent(false);
     try {
       const res = await actions.resetPassword(email.trim());
-      if (res.ok) setSent(true);
+      if (res.ok) {
+        setSent(true);
+        if (sent) setResent(true);
+      }
       else setError(res.error);
     } finally {
       setBusy(false);
@@ -34,16 +39,17 @@ export default function Forgot() {
   if (sent) {
     return (
       <Screen style={{ flexGrow: 1, paddingHorizontal: 20, paddingBottom: 0, gap: 16 }}>
-        <RoundButton icon="chevron-left" label="Back" size={44} onPress={() => { setSent(false); setError(null); }} />
+        <RoundButton icon="chevron-left" label="Back" size={44} onPress={() => { setSent(false); setResent(false); setError(null); }} />
+        {resent ? <View style={{ position: 'absolute', top: 62, alignSelf: 'center', borderRadius: 999, paddingHorizontal: 16, paddingVertical: 10, backgroundColor: colors.ink }}><Text style={[type.small, { color: colors.white }]} accessibilityLiveRegion="polite">Email sent again</Text></View> : null}
         <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', gap: 24 }}>
-          <View style={{ width: 104, height: 104, borderRadius: 52, backgroundColor: '#FFE38A', alignItems: 'center', justifyContent: 'center' }}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Set a new password" accessibilityHint="Continue after opening your reset link." onPress={() => router.push({ pathname: '/(onboarding)/new-password', params: { email: email.trim() } })} style={{ width: 104, height: 104, borderRadius: 52, backgroundColor: colors.marker, alignItems: 'center', justifyContent: 'center' }}>
             <Feather name="mail" size={44} color={colors.ink} />
-          </View>
-          <Title centered title="Check your inbox" highlight="inbox" subtitle={`We sent a reset link to ${email.trim()}.`} />
+          </Pressable>
+          <Title centered title="Check your inbox" highlight="inbox" subtitle={`We sent a reset link to\n${email.trim()}.`} />
           {message}
         </View>
         <View style={{ gap: 8 }}>
-          <Button label="Back to Log In" onPress={() => router.back()} />
+          <Button label="Back to Log In" onPress={() => router.replace({ pathname: '/(onboarding)/account', params: { mode: 'login' } })} />
           <Button label={busy ? 'Sending…' : 'Resend Email'} kind="text" onPress={send} disabled={busy} />
         </View>
       </Screen>

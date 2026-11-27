@@ -39,7 +39,7 @@ export function ManageList({
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      <Screen footer={<Button label={addLabel} kind="secondary" icon="plus" onPress={() => router.push(addHref as never)} />}>
+      <Screen footer={<Button label={addLabel} kind="secondary" icon="plus" wide onPress={() => router.push(addHref as never)} />}>
         <StepHeader />
         <Title title={title} highlight={highlight} subtitle={subtitle} />
         {chosen.length ? (
@@ -101,7 +101,7 @@ export function Picker({
     router.back();
   };
   return (
-    <Screen footer={<Button label="Done" onPress={done} />}>
+    <Screen footer={<Button label="Done" wide onPress={done} />}>
       <StepHeader />
       <Title title={title} highlight={highlight} subtitle={subtitle} />
       <SearchBox value={q} onChangeText={setQ} placeholder={search} />

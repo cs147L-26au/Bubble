@@ -1,7 +1,7 @@
 import { Feather } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
-import { useState } from 'react';
-import { Alert, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import AppIcon from '../../components/AppIcon';
 import { Button, Check, Dialog, Screen, StepHeader, Title, useInSettings } from '../../components/ui';
 import { useBubble } from '../../data/BubbleStore';
@@ -13,48 +13,43 @@ export default function Block() {
   const { state, actions } = useBubble();
   const inSettings = useInSettings();
   const [selected, setSelected] = useState<string[]>(state.settings.blockedAppIds);
-  const [dialog, setDialog] = useState<'clear' | 'skip' | null>(null);
+  const [showSkip, setShowSkip] = useState(false);
   const blocking = selected.length > 0;
+
+  // Apps added on "Add an app" (C1b) are saved straight away, so pick them up on the way back.
+  useFocusEffect(
+    useCallback(() => {
+      setSelected(state.settings.blockedAppIds);
+    }, [state.settings.blockedAppIds]),
+  );
 
   const toggle = (id: string) => setSelected((current) => (
     current.includes(id) ? current.filter((item) => item !== id) : [...current, id]
   ));
 
-  const save = () => {
-    actions.setBlockedApps(selected, blocking);
+  const save = (ids = selected) => {
+    actions.setBlockedApps(ids, ids.length > 0);
     if (inSettings) router.back();
     else router.push('/(onboarding)/hours');
-  };
-
-  const confirm = () => {
-    if (dialog === 'clear') setSelected([]);
-    if (dialog === 'skip') save();
-    setDialog(null);
   };
 
   return (
     <Screen
       footer={
-        <Button
-          label={inSettings ? 'Save' : 'Continue'}
-          onPress={() => (inSettings || blocking ? save() : setDialog('skip'))}
-        />
+        <>
+          <Button
+            label={inSettings ? `Save · ${selected.length} selected` : 'Next'}
+            wide={inSettings}
+            onPress={() => (inSettings || blocking ? save() : setShowSkip(true))}
+          />
+          {!inSettings ? (
+            <Button label="Continue without blocking" kind="text" onPress={() => setShowSkip(true)} />
+          ) : null}
+        </>
       }
     >
       <StepHeader step={inSettings ? undefined : 2} />
-      <Title title="What pulls you away?" highlight="pulls" subtitle="Choose the apps you'd like a little space from." />
-
-      <View style={st.switchRow}>
-        <Text style={[type.label, { flex: 1 }]}>App blocking</Text>
-        <Switch
-          value={blocking}
-          disabled={!blocking}
-          onValueChange={() => setDialog('clear')}
-          trackColor={{ true: colors.ink, false: colors.line }}
-          thumbColor={colors.white}
-          accessibilityLabel="App blocking"
-        />
-      </View>
+      <Title title="Which apps distract you most?" highlight="distract" subtitle="Choose the apps you’d like a little space from." />
 
       <View style={st.grid}>
         {BLOCKABLE.map((a) => {
@@ -77,36 +72,40 @@ export default function Block() {
           );
         })}
         <Pressable
-          onPress={() => Alert.alert('Another app', 'In this prototype you can pick from the apps shown. A real build would list every app on your phone.')}
+          onPress={() => router.push('/add-app')}
           accessibilityRole="button"
-          style={[st.tile, { backgroundColor: colors.white, borderWidth: 1.5, borderColor: colors.ink }]}
+          accessibilityLabel="Another app"
+          style={[st.tile, st.anotherTile]}
         >
           <View style={[st.letter, { backgroundColor: colors.card }]}>
             <Feather name="plus" size={12} color={colors.ink} />
           </View>
-          <Text style={[type.label, { fontSize: 14, marginTop: 14 }]}>Another app</Text>
+          <Text style={[type.label, { fontSize: 14 }]}>Another app</Text>
         </Pressable>
       </View>
 
       <Dialog
-        visible={dialog !== null}
-        icon="shield-off"
-        title={dialog === 'clear' ? 'Are you sure you want to deselect all these apps?' : 'Are you sure you want to continue without blocking any apps?'}
-        body={dialog === 'skip' ? 'You can change this anytime.' : undefined}
-        cancel="Cancel"
-        confirm="Yes"
-        onCancel={() => setDialog(null)}
-        onConfirm={confirm}
+        visible={showSkip}
+        icon="alert-circle"
+        title="No apps selected"
+        body="Are you sure you want to continue without blocking any apps?"
+        cancel="Continue anyway"
+        confirm="Choose apps"
+        onCancel={() => {
+          setShowSkip(false);
+          save([]);
+        }}
+        onConfirm={() => setShowSkip(false)}
       />
     </Screen>
   );
 }
 
 const st = StyleSheet.create({
-  switchRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 14 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 10 },
-  tile: { width: '48.5%', height: 92, backgroundColor: colors.card, borderRadius: radius.md, padding: 12, justifyContent: 'space-between', borderWidth: 1.5, borderColor: 'transparent' },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 8 },
+  tile: { width: '49%', height: 84, backgroundColor: colors.card, borderRadius: radius.md, padding: 12, justifyContent: 'space-between', borderWidth: 1.5, borderColor: 'transparent' },
   tileOn: { backgroundColor: colors.butter, borderColor: colors.ink },
+  anotherTile: { backgroundColor: colors.white, borderWidth: 1, borderColor: colors.inkMuted },
   tileTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
   letter: { width: 24, height: 24, borderRadius: 12, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center' },
 });

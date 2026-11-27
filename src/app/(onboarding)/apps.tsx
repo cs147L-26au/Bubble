@@ -1,4 +1,7 @@
-// Step 3 · Apps that get through. Notification permission is asked when you continue.
+// Step 3 · Apps that get through (D2, 2067:1760). "Finish Setup" is the last step of
+// setup, so it asks the notification permission (D2 · Allow notifications?, 2067:1818)
+// before handing over to "You're all set!". Asking is Wizard-of-Oz: the dialog stands in
+// for the iOS notification prompt and either answer carries on.
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import AppIcon from '../../components/AppIcon';
@@ -15,7 +18,7 @@ export default function Apps() {
   const [ask, setAsk] = useState(false);
 
   return (
-    <Screen footer={<Button label="Continue" onPress={() => setAsk(true)} />}>
+    <Screen footer={<Button label="Finish Setup" onPress={() => setAsk(true)} />}>
       <StepHeader step={3} />
       <Title title="Apps that get through" highlight="through" subtitle="Allow essential notifications while the rest stays quiet." />
       <Group>

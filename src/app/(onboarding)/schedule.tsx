@@ -1,9 +1,13 @@
+// Step 2 · Blocking times: the list of focus blocks, tap a row to edit it (the block editor
+// below). The Figma draws this step as a Mon–Sun hour grid, but the app deliberately uses an
+// editable block list instead (commit "changed blocking times design"), so C5's header copy,
+// footer buttons and "Save your schedule?" dialog follow the frames and the editor stays.
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Badge, Button, Chevron, Group, Row, Screen, StepHeader, Title, useInSettings } from '../../components/ui';
+import { Badge, Button, Chevron, Dialog, Group, Row, Screen, StepHeader, Title, useInSettings } from '../../components/ui';
 import { useBubble } from '../../data/BubbleStore';
 import { DAY_NAME, formatDays, formatMinute } from '../../data/format';
 import { DayOfWeek, FocusBlock } from '../../data/types';
@@ -26,13 +30,16 @@ export default function Schedule() {
   const inSettings = useInSettings();
   const [blocks, setBlocks] = useState(state.settings.focusBlocks);
   const [draft, setDraft] = useState<FocusBlock | null>(null);
+  const [ask, setAsk] = useState(false);
 
   const next = () => {
     if (inSettings) router.back();
     else router.push('/(onboarding)/people');
   };
 
-  const save = () => {
+  /** Save + leave, once the "Save your schedule?" dialog is confirmed. */
+  const commit = () => {
+    setAsk(false);
     actions.setFocusBlocks(blocks);
     next();
   };
@@ -44,15 +51,22 @@ export default function Schedule() {
     endMinute: 10 * 60,
   });
 
+  const footer = inSettings ? (
+    <>
+      <Button label="Save" wide onPress={() => setAsk(true)} />
+      <Button label="Connect a calendar instead" kind="text" onPress={() => router.push('/settings/calendar' as never)} />
+    </>
+  ) : (
+    <>
+      <Button label="Save Schedule" onPress={() => setAsk(true)} disabled={blocks.length === 0} />
+      {blocks.length === 0 ? <Button label="Set up later" kind="text" onPress={commit} /> : null}
+    </>
+  );
+
   return (
-    <Screen footer={
-      <>
-        <Button label={inSettings ? 'Save schedule' : 'Continue'} onPress={save} disabled={!inSettings && blocks.length === 0} />
-        {!inSettings && blocks.length === 0 ? <Button label="Set up later" kind="text" onPress={save} /> : null}
-      </>
-    }>
+    <Screen footer={footer}>
       <StepHeader step={inSettings ? undefined : 2} />
-      <Title title="Blocking times" highlight="times" subtitle="Choose when to block apps and which days to repeat." />
+      <Title title="Blocking times" highlight="times" subtitle="Tap a time to choose when Bubble blocks your apps." />
       {blocks.length > 0 ? (
         <Group>
           {blocks.map((block) => (
@@ -77,6 +91,16 @@ export default function Schedule() {
           } : undefined}
         />
       ) : null}
+      <Dialog
+        visible={ask}
+        icon="clock"
+        title="Save your schedule?"
+        body="Bubble will block your selected apps during these hours."
+        cancel="Cancel"
+        confirm="Save"
+        onCancel={() => setAsk(false)}
+        onConfirm={commit}
+      />
     </Screen>
   );
 }

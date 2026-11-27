@@ -12,6 +12,8 @@ export const colors = {
   inkSoft: '#5F5B55',     // body text
   inkMuted: '#9C978F',    // captions, placeholders
   line: '#E7E4DE',        // dividers
+  switchOff: '#E3E0DA',   // switch track when off
+  ice: '#D7E8F6',         // the sick duck's ice pack
   lavender: '#E8EDFA',    // chart cards
   indigo: '#5B63DB',      // chart bars, status dot
   indigoSoft: '#C9CDF3',

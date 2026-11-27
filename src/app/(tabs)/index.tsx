@@ -10,7 +10,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Duck from '../../components/Duck';
 import { TAB_BAR_SPACE } from '../../components/TabBar';
-import { Badge, Button, IconName, RoundButton, Title } from '../../components/ui';
+import { Badge, Button, IconName, RoundButton } from '../../components/ui';
 import { dailyFocus, focusedMinutesToday, useBubble } from '../../data/BubbleStore';
 import { formatDuration, formatMinute, greeting } from '../../data/format';
 import { fallbackQuote, getDailyQuote, Quote } from '../../data/quotes';
@@ -49,21 +49,25 @@ export default function Home() {
           : 'I feel low. A short focus block would help.';
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: colors.bg }} contentContainerStyle={{ paddingHorizontal: 22, paddingTop: insets.top + 10, paddingBottom: TAB_BAR_SPACE }} showsVerticalScrollIndicator={false}>
+    <ScrollView style={{ flex: 1, backgroundColor: colors.bg }} contentContainerStyle={{ paddingHorizontal: 22, paddingTop: insets.top, paddingBottom: TAB_BAR_SPACE }} showsVerticalScrollIndicator={false}>
       {/* status + greeting */}
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 6 }}>
-        <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: colors.indigo }} />
+        <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: activeBlock ? colors.indigo : colors.inkMuted }} />
         <Text style={[type.small, { fontSize: 12 }]}>{status}</Text>
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
-        <View style={{ flex: 1 }}>
-          <Title big title={`${greeting()}, ${name}`} highlight={name} />
+        <View style={{ flex: 1, marginBottom: 12 }} accessible accessibilityRole="header" accessibilityLabel={`${greeting()}, ${name}`}>
+          <Text style={st.greeting}>{greeting().replace(' ', '\n')},</Text>
+          <View style={{ alignSelf: 'flex-start' }}>
+            <View style={st.nameMarker} />
+            <Text style={st.greeting}>{name}</Text>
+          </View>
         </View>
-        <RoundButton icon="bell" label="Notifications" size={42} />
+        <View style={{ marginTop: 12 }}><RoundButton icon="bell" label="Notifications" size={44} onPress={() => router.push('/home/notifications')} /></View>
       </View>
 
       {/* duck health */}
-      <Pressable onPress={() => router.push('/home/health')} accessibilityRole="button" accessibilityLabel={`Duck health ${health.score} out of 100, ${health.mood}. See why`} style={[st.hero, health.mood === 'sick' && { backgroundColor: colors.card }]}>
+      <Pressable onPress={() => router.push('/home/health')} accessibilityRole="button" accessibilityLabel={`Duck health ${health.score} out of 100, ${health.mood}. See why`} style={[st.hero, health.mood === 'sick' && { height: 214 }]}>
         <View style={{ flex: 1, justifyContent: 'space-between' }}>
           <View>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
@@ -83,37 +87,35 @@ export default function Home() {
             <Feather name="arrow-up-right" size={14} color={colors.ink} />
           </View>
         </View>
-        <View style={{ alignItems: 'flex-end', justifyContent: 'space-between' }}>
-          <View style={st.speech}>
+        <View style={[st.speech, { maxWidth: health.mood === 'healthy' ? 160 : 202 }]}>
             <Text style={[type.small, { color: colors.ink }]}>{say}</Text>
-          </View>
-          <Duck look={health.mood} size={105} />
+        </View>
+        <View style={{ position: 'absolute', right: 45, bottom: 38 }}>
+          <Duck look={health.mood} size={100} />
         </View>
       </Pressable>
 
       {health.mood === 'sick' ? (
         <View style={st.help}>
           <View style={{ flexDirection: 'row', gap: 10, marginBottom: 12 }}>
-            <Badge icon="plus" size={26} bg={colors.white} />
+            <Badge icon="crosshair" size={32} bg={colors.white} />
             <Text style={[type.small, { flex: 1, color: colors.ink }]}>
               <Text style={{ fontFamily: font.semibold }}>Help your duck. </Text>
-              Stay off blocked apps in your {nextBlock ? formatMinute(nextBlock.startMinute) : 'next'} focus block to get it back to Okay.
+              Stay off blocked apps in your {nextBlock ? formatMinute(nextBlock.startMinute).replace(':00', '') : 'next'} focus block to get it back to Okay.
             </Text>
           </View>
-          <Button label="Change blocked apps" small onPress={() => router.push('/settings/blocked')} />
+          <Button label="Change blocked apps" wide onPress={() => router.push('/settings/blocked')} />
         </View>
       ) : null}
 
-      <FocusControl />
-
       {/* scores */}
       <View style={st.grid}>
-        <StatCard icon="target" label="Focus" value={`${health.focus}`} unit="/100" onPress={() => router.push('/home/focus')} />
-        <StatCard icon="moon" label="Rest" value={`${health.rest}`} unit="/100" onPress={() => router.push('/home/rest')} />
+        <StatCard compact={health.mood === 'sick'} icon="target" label="Focus" value={`${health.focus}`} unit="/100" onPress={() => router.push('/home/focus')} />
+        <StatCard compact={health.mood === 'sick'} icon="moon" label="Rest" value={`${health.rest}`} unit="/100" onPress={() => router.push('/home/rest')} />
         <StatCard icon="zap" label="Streak" value={`${health.streakDays}`} unit={health.streakDays === 1 ? 'day' : 'days'} onPress={() => router.push('/home/streak')} />
         <StatCard icon="bar-chart-2" label="This week" onPress={() => router.push('/(tabs)/progress')}>
           <Text style={[type.stat, { fontSize: 24, lineHeight: 28 }]}>{`${change >= 0 ? '+' : ''}${change}%`}</Text>
-          <Text style={[type.small, { fontSize: 11, marginBottom: 4 }]}>{change >= 0 ? 'more focus' : 'less focus'}</Text>
+          <Text style={[type.small, { fontSize: 11, lineHeight: 14, marginBottom: 2 }]}>{change >= 0 ? 'more focus' : 'less focus'}</Text>
           <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 3, height: 22 }}>
             {week.slice(7).map((m, i) => (
               <View key={i} style={{ width: 6, height: Math.max(5, (m / maxDay) * 22), borderRadius: 3, backgroundColor: m ? colors.indigo : 'transparent', borderWidth: m ? 0 : 1, borderColor: colors.inkMuted }} />
@@ -122,6 +124,7 @@ export default function Home() {
         </StatCard>
       </View>
 
+      <View style={{ marginTop: 12 }}><FocusControl /></View>
       <DailyLine />
     </ScrollView>
   );
@@ -167,9 +170,9 @@ function DailyLine() {
   );
 }
 
-function StatCard({ icon, label, value, unit, onPress, children }: { icon: IconName; label: string; value?: string; unit?: string; onPress: () => void; children?: React.ReactNode }) {
+function StatCard({ icon, label, value, unit, onPress, children, compact }: { icon: IconName; label: string; value?: string; unit?: string; onPress: () => void; children?: React.ReactNode; compact?: boolean }) {
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={value ? `${label}: ${value} ${unit}` : label} style={({ pressed }) => [st.card, pressed && { backgroundColor: colors.cardPressed }]}>
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={value ? `${label}: ${value} ${unit}` : label} style={({ pressed }) => [st.card, compact && { height: 104 }, pressed && { backgroundColor: colors.cardPressed }]}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
         <Badge icon={icon} size={28} />
         <Text style={[type.label, { fontFamily: font.semibold }]}>{label}</Text>
@@ -232,14 +235,16 @@ function FocusControl() {
 }
 
 const st = StyleSheet.create({
-  hero: { flexDirection: 'row', backgroundColor: colors.butter, borderRadius: radius.lg, padding: 18, height: 200, marginBottom: 12, overflow: 'hidden' },
+  greeting: { ...type.title, lineHeight: 31 },
+  nameMarker: { position: 'absolute', left: 0, right: 0, height: 8, bottom: 1, backgroundColor: colors.marker },
+  hero: { flexDirection: 'row', backgroundColor: colors.butter, borderRadius: radius.lg, padding: 20, height: 236, marginBottom: 14, overflow: 'hidden' },
   moodTag: { alignSelf: 'flex-start', backgroundColor: colors.white, borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 4, marginTop: 4 },
   seeWhy: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.white, borderRadius: radius.pill, paddingHorizontal: 16, paddingVertical: 9 },
-  speech: { maxWidth: 140, backgroundColor: colors.white, borderRadius: 14, paddingHorizontal: 11, paddingVertical: 8 },
-  help: { backgroundColor: colors.butter, borderRadius: radius.md, padding: 14, marginBottom: 12 },
+  speech: { position: 'absolute', top: 16, right: 16, backgroundColor: colors.white, borderRadius: radius.md, paddingHorizontal: 14, paddingVertical: 10 },
+  help: { backgroundColor: colors.butter, borderRadius: radius.lg, padding: 16, marginBottom: 12 },
   quote: { backgroundColor: colors.lavender, borderRadius: radius.md, padding: 14, marginTop: 12 },
   focusRow: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.card, borderRadius: radius.md, padding: 12, marginBottom: 12 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 12 },
-  card: { width: '48.5%', height: 128, backgroundColor: colors.card, borderRadius: radius.md, padding: 14, justifyContent: 'space-between' },
-  arrow: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center' },
+  card: { width: '48.5%', height: 128, backgroundColor: colors.card, borderRadius: radius.lg, padding: 16, justifyContent: 'space-between' },
+  arrow: { width: 44, height: 44, borderRadius: radius.pill, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center' },
 });
