@@ -223,7 +223,7 @@ function FocusControl() {
     <View style={st.focusRow}>
       <Badge icon={paused ? 'pause' : 'target'} size={28} />
       <View style={{ flex: 1 }}>
-        <Text style={[type.label, { fontSize: 14 }]}>{paused ? 'Focus paused' : 'Focusing'}</Text>
+        <Text style={[type.label, { fontSize: 14 }]}>{paused ? 'Focus paused' : s.blockId ? 'Focus block on' : 'Focusing'}</Text>
         <Text style={[type.small, { fontSize: 12 }]}>
           {formatDuration(elapsed)} of {formatDuration(s.plannedMinutes)}
         </Text>

@@ -34,7 +34,20 @@
           "backgroundColor": "#ffffff"
         }
       ],
-      "expo-font"
+      "expo-font",
+      [
+        "expo-calendar",
+        {
+          "calendarPermission": "Bubble reads when you are busy (never event names) to plan focus time around your events."
+        }
+      ],
+      [
+        "expo-contacts",
+        {
+          "contactsPermission": "Bubble shows your contacts so you can choose who can still reach you during focus time."
+        }
+      ],
+      "expo-notifications"
     ],
     "experiments": {
       "typedRoutes": true

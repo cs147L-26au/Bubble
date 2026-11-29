@@ -1,10 +1,12 @@
 // Flow 6 · The phone's blocked-app shield, reproduced as a walkable screen.
-// Wizard of Oz: this Expo prototype cannot intercept or close another iOS app.
-// "Close Instagram" returns Home; turning off blocking updates Bubble's setting,
-// but native Screen Time enforcement still needs the production blocking layer.
+// Wizard of Oz: an Expo app cannot block another iOS app (that needs Apple's Screen Time
+// entitlement). To make it work on a real phone, an iOS Shortcuts automation ("When Instagram is
+// opened → Open URL") opens this screen with ?app=instagram&source=shortcut (README · App blocking).
+// During focus that open is recorded and lowers the duck's health; outside focus the screen says
+// the app isn't blocked. "Close Instagram" returns Home; turning off blocking updates Bubble's setting.
 import { Feather } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Duck from '../../components/Duck';
 import { Button, Dialog, Screen } from '../../components/ui';
@@ -15,8 +17,19 @@ import { colors, font, radius, type } from '../../theme';
 
 export default function BlockedApp() {
   const router = useRouter();
-  const { app } = useLocalSearchParams<{ app?: string }>();
+  const { app, source } = useLocalSearchParams<{ app?: string; source?: string }>();
   const { state, activeBlock, actions } = useBubble();
+  const fromShortcut = source === 'shortcut';
+  const focusing = !!activeBlock || !!state.activeSession;
+  const blocking = state.settings.blockingEnabled && (!app || state.settings.blockedAppIds.includes(app));
+  // A real open from the Shortcut during focus counts against the duck (once per visit).
+  const counted = useRef(false);
+  useEffect(() => {
+    if (fromShortcut && focusing && blocking && !counted.current) {
+      counted.current = true;
+      actions.recordBlockedAppOpen(app ?? 'instagram');
+    }
+  }, [fromShortcut, focusing, blocking]); // eslint-disable-line react-hooks/exhaustive-deps
   const [confirmOff, setConfirmOff] = useState(false);
   const name = state.duck.name;
   const blockedApp = appName(app ?? 'instagram');
@@ -28,6 +41,24 @@ export default function BlockedApp() {
   const samePeriod = shortStart.slice(-2) === shortEnd.slice(-2);
   const range = `${samePeriod ? shortStart.slice(0, -3) : shortStart}–${shortEnd}`;
   const close = () => router.replace('/(tabs)');
+
+  if (fromShortcut && !(focusing && blocking)) {
+    return (
+      <Screen scroll={false} footer={<Button label="Go to Bubble" onPress={close} />}>
+        <View style={st.content}>
+          <View style={st.circle}><Duck size={108} still /></View>
+          <View style={st.tag}>
+            <Feather name="unlock" size={12} color={colors.inkSoft} />
+            <Text style={type.small}>{blockedApp} isn’t blocked right now</Text>
+          </View>
+          <Text style={st.title} accessibilityRole="header">You’re free to use {blockedApp}</Text>
+          <Text style={st.body}>
+            {!blocking ? `${blockedApp} isn’t on your blocked list.` : 'No focus block is on right now.'} Swipe back to keep going.
+          </Text>
+        </View>
+      </Screen>
+    );
+  }
 
   return (
     <Screen

@@ -105,6 +105,15 @@ export interface ActiveSession {
   start: string;            // ISO date-time
   plannedMinutes: number;
   pausedUntil?: string;     // ISO date-time while "Pause 15 min" is on
+  blockId?: string;         // set when a focus block started it on its own (time blocking); ends with the block
+}
+
+/** A calendar on the phone (Apple Calendar, with its iCloud / Google / Outlook accounts). */
+export interface PhoneCalendar {
+  id: string;
+  name: string;
+  color?: string;
+  account?: string;
 }
 
 /** What the physical duck (or the phone) reported. Stored in Supabase `duck_signals`. */
@@ -152,5 +161,9 @@ export interface BubbleState {
   signals?: DuckSignal[];        // last ~30 days, newest last (no heartbeats)
   healthHistory?: HealthDay[];   // saved daily scores from Supabase, for days this phone has no data for
   device?: DuckDevice | null;    // the physical duck, once linked
+  phoneContacts?: Contact[];     // the address book, read after the contacts permission (stays on the phone)
+  phoneCalendars?: PhoneCalendar[]; // the phone's calendars, read after the calendar permission
+  calendarBlocks?: { day: string; blocks: FocusBlock[] }; // today's focus blocks planned from free calendar time
+  skippedBlock?: string;         // "<day>:<blockId>" the user ended early, so it doesn't start again today
   sync: SyncState;
 }

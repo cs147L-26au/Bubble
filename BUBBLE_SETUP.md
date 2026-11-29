@@ -56,7 +56,43 @@ duck (ESP32) ──Wi-Fi──► Edge Function duck-signal ──► duck_signa
 - Coins: 1 coin per 10 focused minutes when a session ends; spent in My duck.
 - External API: `src/data/quotes.ts` fetches a daily line from ZenQuotes (cached per day, built-in fallback offline).
 
+## Phone data and permissions (`src/data/device.ts`)
+After pulling, run `npm install` once (adds `expo-calendar`, `expo-contacts`, `expo-notifications`; all work in Expo Go).
+Each screen shows Bubble's own "Allow …?" dialog first, then the real iOS permission sheet.
+- **Contacts** (onboarding "Who can always reach you?", Settings · Allow notifications from): the real address book,
+  names only. Names stay on the phone; Supabase only keeps the chosen ids.
+- **Calendar** (onboarding step 2, Settings · Change blocking times → calendar): the phone's calendars (Apple Calendar
+  includes iCloud/Google/Outlook accounts added in iOS Settings). Bubble reads event **times only**, never titles.
+  "Tomorrow" shows your real busy times and the focus blocks Bubble found in the gaps.
+- **Notifications** (end of onboarding, Settings · Notifications): a reminder 10 min before each focus block, and a
+  note when a block ends with the coins earned. Off when "Before blocked hours" is off.
+- Denied a permission? The screen says so and links to iOS Settings; setup still finishes.
+
+## Time blocking
+- Blocked hours you set (Mon–Fri 9–12 …) **start a focus session on their own** when they begin and end it when they're
+  over (Home shows "Focus block on"). Ending early skips that block for the day.
+- With a calendar connected, today's free gaps (9 AM–6 PM, 45–120 min, after a 10-min buffer) become extra focus blocks,
+  re-planned every 30 minutes (`planFocusBlocks`).
+
+## App blocking with an iOS Shortcut
+Apps can't block other apps without Apple's Screen Time entitlement, so blocking is Wizard of Oz. To make it feel real
+on a phone, an iOS Shortcuts automation opens Bubble's "This app is blocked" screen:
+1. Shortcuts app → Automation → **+** → **App** → choose Instagram (and any other blocked apps) → **Is Opened** →
+   **Run Immediately**.
+2. Action: **Open URLs** →
+   `cs147l-26au-bubble://home/blocked-app?app=instagram&source=shortcut` (development build), or in Expo Go
+   `exp://<your laptop IP>:8081/--/home/blocked-app?app=instagram&source=shortcut` (the IP from `npm start`).
+3. During a focus block, opening Instagram jumps to the shield and counts one blocked-app open (the duck loses 3).
+   Outside focus, or for an app that isn't blocked, Bubble says it's free to use.
+Turn the automation on for demos; iOS runs it every time the app opens.
+
 ## Wizard of Oz (not real in the prototype)
-Bluetooth duck pairing in onboarding (always succeeds; the real link is Wi-Fi, above), app blocking, calendar access.
-Blocked-app opens are recorded with `actions.recordBlockedAppOpen(appId)`; iOS doesn't let the prototype detect them,
-so they come from the blocking layer we fake. Without Supabase keys the phone-only build shows 3 sample weeks.
+- **App blocking**: the shield above is ours, not iOS Screen Time; the Shortcut only redirects.
+- **Bluetooth duck pairing** in onboarding always succeeds; the real link is Wi-Fi (The physical duck, above).
+- **Time spent in blocked apps**: sessions count the full time as focused; only blocked-app *opens* lower health.
+- Without Supabase keys the phone-only build shows 3 sample weeks; on the web build, contacts and calendars are the
+  sample lists (no device access in a browser).
+
+## AI use (A8 allows it if credited)
+Backend, Supabase schema, duck firmware, and the phone-data/time-blocking code were written with help from Claude
+(Anthropic), reviewed and tested by the team.

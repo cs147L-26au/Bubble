@@ -1,7 +1,7 @@
 // Step 3 · Apps that get through (D2, 2067:1760). "Finish Setup" is the last step of
 // setup, so it asks the notification permission (D2 · Allow notifications?, 2067:1818)
-// before handing over to "You're all set!". Asking is Wizard-of-Oz: the dialog stands in
-// for the iOS notification prompt and either answer carries on.
+// before handing over to "You're all set!". The dialog is a soft ask: "Allow" then shows the
+// real iOS notification prompt (reminders before blocked hours, session done); either answer carries on.
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import AppIcon from '../../components/AppIcon';
@@ -49,9 +49,10 @@ export default function Apps() {
           actions.setAllowedApps(ids);
           router.push('/(onboarding)/done');
         }}
-        onConfirm={() => {
+        onConfirm={async () => {
           setAsk(false);
           actions.setAllowedApps(ids);
+          await actions.allowNotifications();
           router.push('/(onboarding)/done');
         }}
       />

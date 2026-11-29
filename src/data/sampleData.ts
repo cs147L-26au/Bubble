@@ -50,7 +50,12 @@ export const CONTACTS: Contact[] = [
   { id: 'sam', name: 'Sam Rivera' },
   { id: 'sister', name: 'Sister' },
 ];
-export const contactName = (id: string) => CONTACTS.find((c) => c.id === id)?.name ?? id;
+// Real contacts read from the phone (device.ts) take priority over the sample names.
+let phoneContacts: Contact[] = [];
+export function rememberContacts(list: Contact[] | undefined) {
+  phoneContacts = list ?? [];
+}
+export const contactName = (id: string) => phoneContacts.find((c) => c.id === id)?.name ?? CONTACTS.find((c) => c.id === id)?.name ?? id;
 
 export const CALENDARS = [
   { id: 'personal', name: 'Personal calendar' },

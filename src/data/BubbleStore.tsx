@@ -17,6 +17,8 @@ import { CLEAN_SYNC, DEFAULT_DUCK, DEFAULT_SETTINGS, initialState, loadState, re
 import { claimDuck, listenToDuck, pullAll, pullDuck, pushChanges, seedDemoHistory, unpairDuck } from './cloud';
 import { cloudEnabled, supabase } from './supabase';
 import { computeHealthDay, dayKey } from './duckHealth';
+import { busyTimes, loadCalendars, loadContacts, notificationPermission, notifyNow, Permission, planFocusBlocks, scheduleBlockReminders, setUpNotifications } from './device';
+import { rememberContacts } from './sampleData';
 import { formatMinute } from './format';
 import { SHOP } from './sampleData';
 
@@ -61,11 +63,11 @@ export function focusedMinutesToday(sessions: FocusSession[], now = new Date()):
 }
 
 /** The next focus block later today, if any (for "Next focus block at 10:00 AM"). */
-export function nextBlockToday(settings: FocusSettings, now = new Date()): FocusBlock | undefined {
+export function nextBlockToday(settings: FocusSettings, now = new Date(), extra: FocusBlock[] = []): FocusBlock | undefined {
   if (!settings.blockingEnabled) return undefined;
   const day = now.getDay() as DayOfWeek;
   const minute = now.getHours() * 60 + now.getMinutes();
-  return settings.focusBlocks
+  return [...settings.focusBlocks, ...extra]
     .filter((b) => b.days.includes(day) && b.startMinute > minute)
     .sort((a, b) => a.startMinute - b.startMinute)[0];
 }
@@ -111,7 +113,7 @@ interface BubbleActions {
   setBlockingEnabled(on: boolean): void;
   setCalendars(ids: string[]): void;
   // Focus sessions (HE #33, #57)
-  startSession(minutes: number): void;
+  startSession(minutes: number, blockId?: string): void;
   pauseSession(minutes: number): void;
   resumeSession(): void;
   endSession(): number; // returns coins earned
@@ -120,6 +122,10 @@ interface BubbleActions {
   recordBlockedAppOpen(appId: string): void;
   // Physical duck (Supabase duck_devices / duck_signals)
   linkDuck(deviceId: string, code: string): Promise<DuckResult>;
+  // Phone permissions + data (device.ts). Each shows the iOS sheet the first time.
+  syncContacts(ask?: boolean): Promise<Permission>;
+  syncCalendars(ask?: boolean): Promise<Permission>;
+  allowNotifications(): Promise<Permission>;
   unlinkDuck(): Promise<void>;
   loadDemoHistory(): Promise<DuckResult>;
   // My duck
@@ -145,6 +151,8 @@ interface BubbleContextValue {
   /** Health for the last `days` days, oldest first (today last). */
   history(days: number): HealthDay[];
   activeBlock: FocusBlock | undefined;
+  /** Today's focus blocks: the ones you set, plus any planned from free calendar time. */
+  todaysBlocks: FocusBlock[];
   nextBlock: FocusBlock | undefined;
   cloud: boolean;   // Supabase keys present
   syncing: boolean;
@@ -370,7 +378,8 @@ export function BubbleProvider({ children }: { children: React.ReactNode }) {
       setUseCalendar: (on) => setSettings({ useCalendar: on }),
       setBlockingEnabled: (on) => setSettings({ blockingEnabled: on }),
       setCalendars: (ids) => setSettings({ calendarIds: ids }),
-      startSession: (minutes) => update((s) => ({ ...s, activeSession: { start: new Date().toISOString(), plannedMinutes: minutes } })),
+      startSession: (minutes, blockId) =>
+        update((s) => ({ ...s, activeSession: { start: new Date().toISOString(), plannedMinutes: minutes, ...(blockId ? { blockId } : {}) } })),
       pauseSession: (minutes) =>
         update((s) =>
           s.activeSession ? { ...s, activeSession: { ...s.activeSession, pausedUntil: new Date(Date.now() + minutes * 60_000).toISOString() } } : s,
@@ -379,6 +388,8 @@ export function BubbleProvider({ children }: { children: React.ReactNode }) {
       endSession: () => {
         const a = stateRef.current.activeSession;
         if (!a) return 0;
+        // Ended a block's session early: don't start it again until the block comes round next time.
+        if (a.blockId) update((s) => ({ ...s, skippedBlock: `${dayKey(new Date())}:${a.blockId}` }));
         const start = new Date(a.start);
         const end = new Date();
         const minutes = Math.max(1, Math.round((end.getTime() - start.getTime()) / 60_000));
@@ -414,6 +425,21 @@ export function BubbleProvider({ children }: { children: React.ReactNode }) {
       recordBlockedAppOpen: (appId) => {
         const sig: DuckSignal = { id: uid('sig'), type: 'blocked_app_open', source: 'phone', at: new Date().toISOString(), value: { app: appId } };
         update((s) => ({ ...s, signals: mergeSignals(s.signals ?? [], [sig]) }), { signalId: sig.id });
+      },
+      syncContacts: async (ask = true) => {
+        const r = await loadContacts(ask);
+        if (r.permission === 'granted') update((s) => ({ ...s, phoneContacts: r.contacts }));
+        return r.permission;
+      },
+      syncCalendars: async (ask = true) => {
+        const r = await loadCalendars(ask);
+        if (r.permission === 'granted') update((s) => ({ ...s, phoneCalendars: r.calendars }));
+        return r.permission;
+      },
+      allowNotifications: async () => {
+        const p = await notificationPermission(true);
+        setReminderTick((n) => n + 1);
+        return p;
       },
       linkDuck: async (deviceId, code) => {
         if (!stateRef.current.user?.cloud) return { ok: false, error: 'Sign in to your Bubble account to link a duck.' };
@@ -518,6 +544,73 @@ export function BubbleProvider({ children }: { children: React.ReactNode }) {
     }
   }, [ready, userId, tick, receiveSignals, receiveDevice, update]);
 
+  // ---- phone: contacts names, calendar-planned blocks, time blocking, reminders ----
+  const [reminderTick, setReminderTick] = useState(0);
+  useEffect(() => rememberContacts(state.phoneContacts), [state.phoneContacts]);
+  useEffect(() => setUpNotifications(), []);
+
+  // Plan today's focus blocks from free calendar time (on open, every 30 min, and when the calendar choice changes).
+  const calKey = `${state.settings.useCalendar}|${state.settings.calendarIds.join(',')}|${Math.floor(tick / 30)}`;
+  useEffect(() => {
+    if (!ready) return;
+    const { useCalendar, calendarIds } = stateRef.current.settings;
+    if (!useCalendar || calendarIds.length === 0) {
+      if (stateRef.current.calendarBlocks) update((s) => ({ ...s, calendarBlocks: undefined }));
+      return;
+    }
+    const day = new Date();
+    const from = new Date(day);
+    from.setHours(0, 0, 0, 0);
+    const to = new Date(from);
+    to.setDate(to.getDate() + 1);
+    busyTimes(calendarIds, from, to).then((busy) => {
+      if (!busy) return; // no access (or web): keep the hand-made blocks only
+      const blocks = planFocusBlocks(day, busy);
+      const next = { day: dayKey(day), blocks };
+      if (JSON.stringify(next) !== JSON.stringify(stateRef.current.calendarBlocks)) update((s) => ({ ...s, calendarBlocks: next }));
+    });
+  }, [ready, calKey, update]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const todayKey = dayKey(new Date());
+  const calendarBlocks = state.settings.useCalendar && state.calendarBlocks?.day === todayKey ? state.calendarBlocks.blocks : [];
+  const todaysBlocks = useMemo(() => {
+    const dow = new Date().getDay() as DayOfWeek;
+    return [...state.settings.focusBlocks.filter((b) => b.days.includes(dow)), ...calendarBlocks].sort((a, b) => a.startMinute - b.startMinute);
+  }, [state.settings.focusBlocks, calendarBlocks, tick]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Time blocking: a focus block starts a session on its own and ends it when the block is over.
+  useEffect(() => {
+    if (!ready) return;
+    const s = stateRef.current;
+    const block = s.settings.blockingEnabled ? currentBlock([...s.settings.focusBlocks, ...calendarBlocks]) : undefined;
+    const active = s.activeSession;
+    if (active?.blockId && (!block || block.id !== active.blockId)) {
+      const coins = actionsRef.current.endSession();
+      update((x) => ({ ...x, skippedBlock: undefined }));
+      void notifyNow('Focus block done', coins > 0 ? `Nice work! +${coins} coins for ${s.duck.name}.` : `${s.duck.name} is proud of you.`);
+      return;
+    }
+    if (block && !active && s.skippedBlock !== `${dayKey(new Date())}:${block.id}`) {
+      const now = new Date();
+      const minute = now.getHours() * 60 + now.getMinutes();
+      const left = ((block.endMinute - minute + 1440) % 1440) || 1440;
+      actionsRef.current.startSession(left, block.id);
+    }
+  }, [ready, tick, calendarBlocks, state.settings.focusBlocks, state.settings.blockingEnabled, update]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Reminders before blocked hours (Settings · Notifications · "Before blocked hours").
+  const remindersOn = (state.settings.notificationPrefs?.beforeBlockedHours ?? true) && state.settings.blockingEnabled;
+  const reminderKey = JSON.stringify([remindersOn, state.settings.focusBlocks, calendarBlocks, state.duck.name, reminderTick]);
+  useEffect(() => {
+    if (!ready) return;
+    void scheduleBlockReminders({
+      duckName: stateRef.current.duck.name,
+      blocks: remindersOn ? stateRef.current.settings.focusBlocks : [],
+      todayBlocks: remindersOn ? calendarBlocks : [],
+      todayDate: new Date(),
+    });
+  }, [ready, reminderKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // ---- health, computed from real sessions + signals ----
   const signals = state.signals ?? [];
   const realSessions = state.sessions;
@@ -546,11 +639,11 @@ export function BubbleProvider({ children }: { children: React.ReactNode }) {
   );
   const health: DuckHealth = today;
   const healthYesterday: DuckHealth = yesterday;
-  const activeBlock = state.settings.blockingEnabled ? currentBlock(state.settings.focusBlocks) : undefined;
+  const activeBlock = state.settings.blockingEnabled ? currentBlock([...state.settings.focusBlocks, ...calendarBlocks]) : undefined;
 
   return (
     <BubbleContext.Provider
-      value={{ ready, state, health, healthYesterday, today, yesterday, history, activeBlock, nextBlock: nextBlockToday(state.settings), cloud: cloudEnabled, syncing, actions }}
+      value={{ ready, state, health, healthYesterday, today, yesterday, history, activeBlock, todaysBlocks, nextBlock: nextBlockToday(state.settings, new Date(), calendarBlocks), cloud: cloudEnabled, syncing, actions }}
     >
       {children}
     </BubbleContext.Provider>

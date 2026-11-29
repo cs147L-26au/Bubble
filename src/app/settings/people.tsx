@@ -9,7 +9,7 @@ export default function AllowFrom() {
       title="Allow notifications from"
       highlight="from"
       subtitle="These people can reach you during focus time. Tap to remove someone."
-      items={CONTACTS}
+      items={state.phoneContacts ?? CONTACTS}
       selected={state.settings.allowedContactIds}
       onChange={actions.setAllowedContacts}
       addLabel="Add people"

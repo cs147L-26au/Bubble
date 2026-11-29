@@ -1,5 +1,9 @@
 // Settings · Notifications (S11 in the Figma): five switches, saved with the rest of the settings.
-import { Badge, DetailHeader, Group, Row, Screen, Toggle } from '../../components/ui';
+import * as Linking from 'expo-linking';
+import { useEffect, useState } from 'react';
+import { View } from 'react-native';
+import { Badge, Button, DetailHeader, Group, Note, Row, Screen, Toggle } from '../../components/ui';
+import { notificationPermission, onPhone, Permission } from '../../data/device';
 import { useBubble } from '../../data/BubbleStore';
 import { NOTIFICATION_DEFAULTS } from '../../data/storage';
 
@@ -15,9 +19,26 @@ export default function Notifications() {
   const { state, actions } = useBubble();
   const duck = state.duck.name;
   const prefs = { ...NOTIFICATION_DEFAULTS, ...(state.settings.notificationPrefs ?? {}) };
+  const [permission, setPermission] = useState<Permission>('granted');
+  useEffect(() => {
+    void notificationPermission().then(setPermission);
+  }, []);
   return (
     <Screen>
       <DetailHeader title="Notifications" />
+      {onPhone && permission !== 'granted' ? (
+        <View style={{ gap: 10, marginBottom: 14, alignItems: 'flex-start' }}>
+          <Note icon="bell">Notifications are off for Bubble on this phone, so these reminders can’t reach you yet.</Note>
+          <Button
+            label={permission === 'denied' ? 'Open iOS Settings' : 'Turn on notifications'}
+            small
+            onPress={async () => {
+              if (permission === 'denied') void Linking.openSettings().catch(() => {});
+              else setPermission(await actions.allowNotifications());
+            }}
+          />
+        </View>
+      ) : null}
       <Group>
         {ROWS.map((r) => (
           <Row
