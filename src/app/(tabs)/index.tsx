@@ -12,6 +12,7 @@ import Duck from '../../components/Duck';
 import { TAB_BAR_SPACE } from '../../components/TabBar';
 import { Badge, Button, IconName, RoundButton } from '../../components/ui';
 import { dailyFocus, focusedMinutesToday, useBubble } from '../../data/BubbleStore';
+import { dayKey, topComputerUses } from '../../data/duckHealth';
 import { formatDuration, formatMinute, greeting } from '../../data/format';
 import { fallbackQuote, getDailyQuote, Quote } from '../../data/quotes';
 import { appName } from '../../data/sampleData';
@@ -125,8 +126,56 @@ export default function Home() {
       </View>
 
       <View style={{ marginTop: 12 }}><FocusControl /></View>
+      <ComputerCard />
       <DailyLine />
     </ScrollView>
+  );
+}
+
+/** "Today on your computer": productive vs. distracting minutes from the Mac tracker. Hidden until it sends data. */
+function ComputerCard() {
+  const { state, today: health } = useBubble();
+  const productive = health.productiveMinutes;
+  const distracting = health.distractingMinutes ?? 0;
+  if (productive === null) return null;
+  const idle = health.idleMinutes ?? 0;
+  const active = productive + distracting;
+  const share = active ? productive / active : 0;
+  const top = topComputerUses(state.computerUsage ?? [], dayKey(new Date()));
+  return (
+    <View
+      style={st.computer}
+      accessible
+      accessibilityLabel={`Today on your computer: ${formatDuration(productive)} productive, ${formatDuration(distracting)} distracting, ${formatDuration(idle)} idle`}
+    >
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10 }}>
+        <Badge icon="monitor" size={28} />
+        <Text style={[type.label, { fontFamily: font.semibold, flex: 1 }]}>Today on your computer</Text>
+      </View>
+      <View style={{ flexDirection: 'row', gap: 16, marginBottom: 10 }}>
+        <View>
+          <Text style={[type.stat, { fontSize: 22, lineHeight: 26 }]}>{formatDuration(productive)}</Text>
+          <Text style={[type.small, { fontSize: 12 }]}>productive</Text>
+        </View>
+        <View>
+          <Text style={[type.stat, { fontSize: 22, lineHeight: 26 }]}>{formatDuration(distracting)}</Text>
+          <Text style={[type.small, { fontSize: 12 }]}>distracting</Text>
+        </View>
+        <View>
+          <Text style={[type.stat, { fontSize: 22, lineHeight: 26 }]}>{formatDuration(idle)}</Text>
+          <Text style={[type.small, { fontSize: 12 }]}>idle</Text>
+        </View>
+      </View>
+      <View style={st.bar}>
+        <View style={{ flex: Math.max(0.001, share), backgroundColor: colors.indigo }} />
+        <View style={{ flex: Math.max(0.001, 1 - share), backgroundColor: colors.inkMuted, opacity: active ? 0.35 : 0 }} />
+      </View>
+      {top.length ? (
+        <Text style={[type.small, { fontSize: 12, marginTop: 8 }]} numberOfLines={2}>
+          Most time: {top.map((t) => `${t.name} ${formatDuration(t.minutes)}`).join(' · ')}
+        </Text>
+      ) : null}
+    </View>
   );
 }
 
@@ -242,6 +291,8 @@ const st = StyleSheet.create({
   seeWhy: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.white, borderRadius: radius.pill, paddingHorizontal: 16, paddingVertical: 9 },
   speech: { position: 'absolute', top: 16, right: 16, backgroundColor: colors.white, borderRadius: radius.md, paddingHorizontal: 14, paddingVertical: 10 },
   help: { backgroundColor: colors.butter, borderRadius: radius.lg, padding: 16, marginBottom: 12 },
+  computer: { backgroundColor: colors.card, borderRadius: radius.md, padding: 14 },
+  bar: { flexDirection: 'row', height: 8, borderRadius: 4, overflow: 'hidden', backgroundColor: colors.white },
   quote: { backgroundColor: colors.lavender, borderRadius: radius.md, padding: 14, marginTop: 12 },
   focusRow: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.card, borderRadius: radius.md, padding: 12, marginBottom: 12 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 12 },

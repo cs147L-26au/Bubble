@@ -136,6 +136,16 @@ export interface DuckDevice {
   lastSeenAt: string | null;
 }
 
+/** Minutes on one app (and website, for browsers) on one day, from the Mac tracker (Supabase `computer_usage`). */
+export type ComputerCategory = 'productive' | 'distracting' | 'neutral' | 'idle';
+export interface ComputerUsage {
+  day: string;                   // local date, "2026-11-20"
+  app: string;                   // "Visual Studio Code", or "(idle)"
+  site: string;                  // "youtube.com" when the app is a browser, else ""
+  category: ComputerCategory;
+  minutes: number;
+}
+
 /** One day's raw numbers behind the duck's health. Sleep/breaks/late phone are null without duck data. */
 export interface DayMetrics {
   day: string;                   // local date, "2026-11-20"
@@ -145,6 +155,9 @@ export interface DayMetrics {
   sleepMinutes: number | null;   // the night that ended this morning
   breaks: number | null;         // daytime stretches of 10+ min with the phone on the duck
   latePhoneMinutes: number | null; // phone use after midnight before going on the duck
+  productiveMinutes: number | null;  // computer time on work apps/sites (Mac tracker); null = no tracker data
+  distractingMinutes: number | null; // computer time on distracting apps/sites
+  idleMinutes: number | null;        // at the computer but no mouse/keyboard for 1+ min
 }
 
 /** One row of health history (Supabase `health_days`). */
@@ -159,6 +172,7 @@ export interface BubbleState {
   sessions: FocusSession[];
   activeSession?: ActiveSession | null;
   signals?: DuckSignal[];        // last ~30 days, newest last (no heartbeats)
+  computerUsage?: ComputerUsage[]; // last ~14 days of Mac tracker minutes, from Supabase
   healthHistory?: HealthDay[];   // saved daily scores from Supabase, for days this phone has no data for
   device?: DuckDevice | null;    // the physical duck, once linked
   phoneContacts?: Contact[];     // the address book, read after the contacts permission (stays on the phone)

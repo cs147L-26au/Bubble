@@ -6,9 +6,11 @@
 //   sessions  focus sessions (Supabase `sessions`)
 //   signals   duck + phone events (Supabase `duck_signals`): phone_docked / phone_undocked give sleep and
 //             screen breaks, blocked_app_open counts distractions
+//   computer  minutes per app/website from the Mac tracker (Supabase `computer_usage`): productive vs.
+//             distracting computer time feeds the Focus score
 // Without duck data, rest falls back to "no overworked days", as before.
 
-import { DayMetrics, DuckHealth, DuckMood, DuckSignal, FocusSession, HealthDay } from './types';
+import { ComputerUsage, DayMetrics, DuckHealth, DuckMood, DuckSignal, FocusSession, HealthDay } from './types';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const WINDOW_DAYS = 7;
@@ -117,8 +119,32 @@ export function dockedIntervals(signals: DuckSignal[], until: number): Interval[
   return out;
 }
 
+/** Productive / distracting / idle computer minutes for one local day (all null when the tracker sent nothing). */
+export function computerMinutes(computer: ComputerUsage[], k: string) {
+  const rows = computer.filter((r) => r.day === k);
+  if (!rows.length) return { productiveMinutes: null, distractingMinutes: null, idleMinutes: null };
+  const sum = (c: ComputerUsage['category']) => rows.filter((r) => r.category === c).reduce((n, r) => n + r.minutes, 0);
+  return { productiveMinutes: sum('productive'), distractingMinutes: sum('distracting'), idleMinutes: sum('idle') };
+}
+
+/** Top apps/sites for one day, most minutes first (for "Today on your computer"). */
+export function topComputerUses(computer: ComputerUsage[], k: string, n = 3) {
+  return computer
+    .filter((r) => r.day === k && r.category !== 'idle')
+    .map((r) => ({ name: r.site || r.app, category: r.category, minutes: r.minutes }))
+    .sort((a, b) => b.minutes - a.minutes)
+    .slice(0, n);
+}
+
+/** Computer focus 0–100: share of active (productive + distracting) minutes spent on work. Null under 15 active minutes. */
+export function computerFocus(m: Pick<DayMetrics, 'productiveMinutes' | 'distractingMinutes'>): number | null {
+  const p = m.productiveMinutes ?? 0;
+  const d = m.distractingMinutes ?? 0;
+  return p + d >= 15 ? Math.round((p / (p + d)) * 100) : null;
+}
+
 /** Sleep, breaks, focus and distraction numbers for one local day. */
-export function dayMetrics(sessions: FocusSession[], signals: DuckSignal[], day: Date, now = new Date()): DayMetrics {
+export function dayMetrics(sessions: FocusSession[], signals: DuckSignal[], day: Date, now = new Date(), computer: ComputerUsage[] = []): DayMetrics {
   const d0 = startOfDay(day).getTime();
   const d1 = d0 + DAY_MS;
   const until = Math.min(now.getTime(), d1);
@@ -128,6 +154,7 @@ export function dayMetrics(sessions: FocusSession[], signals: DuckSignal[], day:
   const focusedMinutes = todays.reduce((n, s) => n + s.focusedMinutes, 0);
   const longestStretchMinutes = todays.reduce((n, s) => Math.max(n, s.focusedMinutes), 0);
   const blockedOpens = signals.filter((s) => s.type === 'blocked_app_open' && dayKey(new Date(s.at)) === k).length;
+  const comp = computerMinutes(computer, k);
 
   // Sleep: the longest time on the duck between 6 PM the evening before and 2 PM this day.
   const nightFrom = d0 - 6 * 3600_000;
@@ -136,7 +163,7 @@ export function dayMetrics(sessions: FocusSession[], signals: DuckSignal[], day:
     const t = new Date(s.at).getTime();
     return (s.type === 'phone_docked' || s.type === 'phone_undocked') && t >= nightFrom && t < d1;
   });
-  if (!hasDockData) return { day: k, focusedMinutes, longestStretchMinutes, blockedOpens, sleepMinutes: null, breaks: null, latePhoneMinutes: null };
+  if (!hasDockData) return { day: k, focusedMinutes, longestStretchMinutes, blockedOpens, sleepMinutes: null, breaks: null, latePhoneMinutes: null, ...comp };
 
   const intervals = dockedIntervals(signals, until);
   const night = intervals
@@ -156,7 +183,7 @@ export function dayMetrics(sessions: FocusSession[], signals: DuckSignal[], day:
     return !isNight && e - s >= MIN_BREAK_MIN * 60_000;
   }).length;
 
-  return { day: k, focusedMinutes, longestStretchMinutes, blockedOpens, sleepMinutes, breaks, latePhoneMinutes };
+  return { day: k, focusedMinutes, longestStretchMinutes, blockedOpens, sleepMinutes, breaks, latePhoneMinutes, ...comp };
 }
 
 /** Rest 0–100. With duck data: sleep (60), screen breaks (25), no late phone (15). Overwork costs points either way. */
@@ -172,12 +199,12 @@ export function restScore(m: DayMetrics, overworkedDays: number): number {
 export const distractionPenalty = (opens: number) => Math.min(15, opens * 3);
 
 /** The duck's health at `now` (for a past day, pass the end of that day). */
-export function computeDuckHealth(sessions: FocusSession[], now = new Date(), signals: DuckSignal[] = []): DuckHealth {
-  return computeHealthDay(sessions, signals, now, now);
+export function computeDuckHealth(sessions: FocusSession[], now = new Date(), signals: DuckSignal[] = [], computer: ComputerUsage[] = []): DuckHealth {
+  return computeHealthDay(sessions, signals, now, now, computer);
 }
 
 /** Health plus the day's numbers. `day` = which day; `now` = how far into it to look (defaults to its end, or now). */
-export function computeHealthDay(sessions: FocusSession[], signals: DuckSignal[], day: Date, now = new Date()): HealthDay {
+export function computeHealthDay(sessions: FocusSession[], signals: DuckSignal[], day: Date, now = new Date(), computer: ComputerUsage[] = []): HealthDay {
   const end = Math.min(now.getTime(), startOfDay(day).getTime() + DAY_MS - 1);
   const at = new Date(end);
   const cutoff = end - WINDOW_DAYS * DAY_MS;
@@ -195,7 +222,7 @@ export function computeHealthDay(sessions: FocusSession[], signals: DuckSignal[]
     weighted += sessionQuality(s) * w;
     weights += w;
   }
-  const focus = weights > 0 ? Math.round((weighted / weights) * 100) : 50; // neutral start
+  const sessionFocus = weights > 0 ? Math.round((weighted / weights) * 100) : null;
 
   // Rest: last night's sleep and today's breaks from the duck; penalize days with more than 6 focused hours.
   const minutesByDay = new Map<string, number>();
@@ -204,7 +231,11 @@ export function computeHealthDay(sessions: FocusSession[], signals: DuckSignal[]
     minutesByDay.set(k, (minutesByDay.get(k) ?? 0) + s.focusedMinutes);
   }
   const overworkedDays = [...minutesByDay.values()].filter((m) => m > 360).length;
-  const metrics = dayMetrics(sessions, signals, at, at);
+  const metrics = dayMetrics(sessions, signals, at, at, computer);
+  // Focus blends focus sessions with today's computer time (Mac tracker); 50 is the neutral start with neither.
+  const compFocus = computerFocus(metrics);
+  const focus =
+    sessionFocus !== null && compFocus !== null ? Math.round((sessionFocus + compFocus) / 2) : sessionFocus ?? compFocus ?? 50;
   const rest = restScore(metrics, overworkedDays);
 
   const streak = streakDays(sessions, at);

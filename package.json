@@ -11,7 +11,8 @@
     "start:dev:tunnel": "expo start --dev-client --tunnel",
     "ios": "expo start --go --ios",
     "android": "expo start --go --android",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "track": "node scripts/mac-tracker.mjs"
   },
   "dependencies": {
     "@expo-google-fonts/lexend": "^0.4.1",

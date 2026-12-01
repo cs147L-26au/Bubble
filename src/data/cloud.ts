@@ -5,7 +5,7 @@
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import { computeHealthDay } from './duckHealth';
 import { supabase } from './supabase';
-import { BubbleState, DuckDevice, DuckSignal, DuckState, FocusSession, FocusSettings, HealthDay, SyncState } from './types';
+import { BubbleState, ComputerUsage, DuckDevice, DuckSignal, DuckState, FocusSession, FocusSettings, HealthDay, SyncState } from './types';
 
 const isSample = (s: FocusSession) => s.id.startsWith('sample-');
 const SIGNAL_DAYS = 30;
@@ -39,6 +39,9 @@ interface HealthRow {
   sleep_minutes: number | null;
   breaks: number | null;
   late_phone_minutes: number | null;
+  productive_minutes?: number | null;
+  distracting_minutes?: number | null;
+  idle_minutes?: number | null;
 }
 
 export const signalFromRow = (r: SignalRow): DuckSignal => ({
@@ -62,6 +65,9 @@ const healthFromRow = (r: HealthRow): HealthDay => ({
   sleepMinutes: r.sleep_minutes,
   breaks: r.breaks,
   latePhoneMinutes: r.late_phone_minutes,
+  productiveMinutes: r.productive_minutes ?? null,
+  distractingMinutes: r.distracting_minutes ?? null,
+  idleMinutes: r.idle_minutes ?? null,
 });
 const healthToRow = (userId: string, h: HealthDay) => ({
   user_id: userId,
@@ -77,6 +83,9 @@ const healthToRow = (userId: string, h: HealthDay) => ({
   sleep_minutes: h.sleepMinutes,
   breaks: h.breaks,
   late_phone_minutes: h.latePhoneMinutes,
+  productive_minutes: h.productiveMinutes,
+  distracting_minutes: h.distractingMinutes,
+  idle_minutes: h.idleMinutes,
   updated_at: new Date().toISOString(),
 });
 
@@ -208,7 +217,7 @@ export async function pushChanges(state: BubbleState): Promise<SyncState> {
       yesterday.setDate(today.getDate() - 1);
       yesterday.setHours(23, 59, 0, 0);
       const real = state.sessions.filter((x) => !isSample(x));
-      const rows = [yesterday, today].map((d) => healthToRow(uid, computeHealthDay(real, state.signals ?? [], d, today)));
+      const rows = [yesterday, today].map((d) => healthToRow(uid, computeHealthDay(real, state.signals ?? [], d, today, state.computerUsage ?? [])));
       const { error } = await supabase.from('health_days').upsert(rows, { onConflict: 'user_id,day' });
       if (error) throw error;
     }
@@ -232,6 +241,22 @@ export async function pullDuck(userId: string, sinceIso: string): Promise<{ sign
   if (signals.error) throw signals.error;
   if (device.error) throw device.error;
   return { signals: ((signals.data ?? []) as SignalRow[]).map(signalFromRow), device: device.data ? deviceFromRow(device.data as DeviceRow) : null };
+}
+
+/** Minutes per app/website from the Mac tracker (scripts/mac-tracker.mjs) for the last `days` days. */
+export async function pullComputerUsage(userId: string, days = 14): Promise<ComputerUsage[]> {
+  if (!supabase) return [];
+  const d = new Date(Date.now() - days * 86_400_000);
+  const since = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const { data, error } = await supabase
+    .from('computer_usage')
+    .select('day, app, site, category, minutes')
+    .eq('user_id', userId)
+    .gte('day', since)
+    .order('day', { ascending: true })
+    .limit(3000);
+  if (error) throw error;
+  return (data ?? []) as ComputerUsage[];
 }
 
 /** Pair a physical duck to the signed-in account. `code` is printed on the duck. */

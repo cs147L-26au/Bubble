@@ -94,11 +94,28 @@ findable for 2 minutes; the app finds it and "Pair This Duck" links it to your a
 `node scripts/duck-sim.mjs button` while the screen is looking. (Settings → Duck & device → Link over Wi-Fi with the
 ID + code still works too.) Signed out, pairing stays pretend so the walkthrough never gets stuck.
 
+## Mac tracker: computer "Screen Time" (`scripts/mac-tracker.mjs`)
+Real computer data for the Focus score, from the MacBook the duck is plugged into.
+1. Add your Bubble login to `.env`: `BUBBLE_EMAIL=...` and `BUBBLE_PASSWORD=...`
+2. Run `npm run track` and leave it running (Ctrl+C stops it and saves).
+3. The first time, macOS asks if Terminal may control Chrome / Safari: click **OK** so it can read which site is open.
+
+Every 5 seconds it checks the app in front, the website (site name only, e.g. `youtube.com`, never the full URL)
+when that app is a browser, and whether the mouse/keyboard has been idle for 1+ minute. Each minute it saves today's
+minutes per app/site to Supabase `computer_usage` as **productive**, **distracting**, **neutral** or **idle**
+(lists at the top of the script; add your own with `BUBBLE_PRODUCTIVE` / `BUBBLE_DISTRACTING`).
+The app picks it up within a minute: Home shows **Today on your computer**, and **Focus** becomes the average of
+focus-session quality and the share of active computer time spent on productive apps/sites (from 15 active minutes).
+`npm run track -- --once` prints one reading without sending anything.
+
+Privacy choice: no screenshots or screen recording, and no keystrokes, only app name, site name and idle time.
+
 ## Wizard of Oz (not real in the prototype)
 - **App blocking**: the shield is ours, not iOS Screen Time (Apple only gives that to approved apps); the iOS Shortcut
   above only redirects. Bubble can't see or close other apps.
 - **Which apps you can block**: a fixed list. iOS doesn't let apps read the phone's installed apps.
-- **Time spent in blocked apps**: not measured; only blocked-app *opens* (from the Shortcut) lower health.
+- **Time spent in blocked apps on the phone**: not measured (iOS Screen Time is locked to Apple-approved apps); only
+  blocked-app *opens* (from the Shortcut) lower health. Computer time *is* measured, by the Mac tracker above.
 - **Pairing when signed out**, and contacts/calendars on the **web build** (a browser can't read them): sample data.
 
 Everything else is real: accounts, sync, health from real sessions + duck signals, contacts, calendars, focus-block

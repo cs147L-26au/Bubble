@@ -213,3 +213,27 @@ revoke all on function public.find_pressed_duck() from public, anon;
 revoke all on function public.claim_pressed_duck(text) from public, anon;
 grant execute on function public.find_pressed_duck() to authenticated;
 grant execute on function public.claim_pressed_duck(text) to authenticated;
+
+-- ───────────── Mac tracker (scripts/mac-tracker.mjs) ─────────────
+-- Minutes per app / website per day, sent by the tracker signed in as the user. Feeds the Focus score.
+create table if not exists public.computer_usage (
+  user_id    uuid not null references auth.users(id) on delete cascade,
+  day        date not null,                         -- the user's local calendar day
+  app        text not null,                         -- front app, e.g. 'Visual Studio Code', or '(idle)'
+  site       text not null default '',              -- website host when the app is a browser, e.g. 'youtube.com'
+  category   text not null check (category in ('productive', 'distracting', 'neutral', 'idle')),
+  minutes    integer not null default 0 check (minutes >= 0 and minutes <= 1440),
+  updated_at timestamptz not null default now(),
+  primary key (user_id, day, app, site)
+);
+alter table public.computer_usage enable row level security;
+drop policy if exists "own computer usage" on public.computer_usage;
+create policy "own computer usage" on public.computer_usage for all to authenticated
+  using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
+revoke all on table public.computer_usage from anon;
+grant select, insert, update, delete on table public.computer_usage to authenticated;
+
+alter table public.health_days
+  add column if not exists productive_minutes  integer check (productive_minutes >= 0),
+  add column if not exists distracting_minutes integer check (distracting_minutes >= 0),
+  add column if not exists idle_minutes        integer check (idle_minutes >= 0);

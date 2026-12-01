@@ -14,7 +14,7 @@ import * as Linking from 'expo-linking';
 import { AppState } from 'react-native';
 import { BubbleState, CoinEvent, DayOfWeek, DuckDevice, DuckHealth, DuckSignal, FocusBlock, FocusSession, FocusSettings, HealthDay, ItemCategory, SyncState } from './types';
 import { CLEAN_SYNC, DEFAULT_DUCK, DEFAULT_SETTINGS, initialState, loadState, resetState, saveState } from './storage';
-import { claimDuck, claimPressedDuck, deleteAccount, findPressedDuck, listenToDuck, pullAll, pullDuck, pushChanges, seedDemoHistory, unpairDuck } from './cloud';
+import { claimDuck, claimPressedDuck, deleteAccount, findPressedDuck, listenToDuck, pullAll, pullComputerUsage, pullDuck, pushChanges, seedDemoHistory, unpairDuck } from './cloud';
 import { cloudEnabled, supabase } from './supabase';
 import { computeHealthDay, dayKey } from './duckHealth';
 import { busyTimes, loadCalendars, loadContacts, notificationPermission, notifyNow, Permission, planFocusBlocks, scheduleBlockReminders, setUpNotifications } from './device';
@@ -572,6 +572,14 @@ export function BubbleProvider({ children }: { children: React.ReactNode }) {
         if (device && JSON.stringify(device) !== JSON.stringify(stateRef.current.device)) receiveDevice(device);
       })
       .catch(() => {});
+    // Mac tracker minutes (productive / distracting computer time) for the Focus score.
+    pullComputerUsage(userId)
+      .then((rows) => {
+        if (JSON.stringify(rows) !== JSON.stringify(stateRef.current.computerUsage ?? [])) {
+          update((s) => ({ ...s, computerUsage: rows }), { health: true });
+        }
+      })
+      .catch(() => {});
     // Once per day per app open, save the score (this also finalizes yesterday's row).
     const today = dayKey(new Date());
     if (healthSavedFor.current !== today) {
@@ -649,13 +657,14 @@ export function BubbleProvider({ children }: { children: React.ReactNode }) {
 
   // ---- health, computed from real sessions + signals ----
   const signals = state.signals ?? [];
+  const computer = state.computerUsage ?? [];
   const realSessions = state.sessions;
-  const today = useMemo(() => computeHealthDay(realSessions, signals, new Date()), [realSessions, signals, tick]); // eslint-disable-line react-hooks/exhaustive-deps
+  const today = useMemo(() => computeHealthDay(realSessions, signals, new Date(), new Date(), computer), [realSessions, signals, computer, tick]); // eslint-disable-line react-hooks/exhaustive-deps
   const yesterday = useMemo(() => {
     const d = new Date();
     d.setDate(d.getDate() - 1);
-    return computeHealthDay(realSessions, signals, d);
-  }, [realSessions, signals, tick]); // eslint-disable-line react-hooks/exhaustive-deps
+    return computeHealthDay(realSessions, signals, d, new Date(), computer);
+  }, [realSessions, signals, computer, tick]); // eslint-disable-line react-hooks/exhaustive-deps
   const history = useCallback(
     (days: number): HealthDay[] => {
       const saved = new Map((state.healthHistory ?? []).map((h) => [h.day, h]));
@@ -664,14 +673,14 @@ export function BubbleProvider({ children }: { children: React.ReactNode }) {
         const d = new Date();
         d.setDate(d.getDate() - i);
         const k = dayKey(d);
-        const local = i === 0 ? today : computeHealthDay(realSessions, signals, d);
+        const local = i === 0 ? today : computeHealthDay(realSessions, signals, d, new Date(), computer);
         // Use the phone's own data when it has any for that day; otherwise the score saved in Supabase.
-        const hasLocal = realSessions.some((x) => dayKey(new Date(x.start)) === k) || signals.some((x) => dayKey(new Date(x.at)) === k);
+        const hasLocal = realSessions.some((x) => dayKey(new Date(x.start)) === k) || signals.some((x) => dayKey(new Date(x.at)) === k) || computer.some((x) => x.day === k);
         out.push(!hasLocal && saved.has(k) ? saved.get(k)! : local);
       }
       return out;
     },
-    [state.healthHistory, realSessions, signals, today],
+    [state.healthHistory, realSessions, signals, computer, today],
   );
   const health: DuckHealth = today;
   const healthYesterday: DuckHealth = yesterday;
