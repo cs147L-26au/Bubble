@@ -27,7 +27,7 @@ int main() {
   auto st = [](DuckState s, int score = -1, Mood m = Mood::Unknown, bool off = false) { return DuckStatus{s, score, m, off, "Pixel"}; };
   auto eq = [](Rgb a, Rgb b) { return a.r == b.r && a.g == b.g && a.b == b.b; };
   assert(eq(colorFor(st(DuckState::Paired, 82, Mood::Healthy)), {0,180,0}));
-  assert(eq(colorFor(st(DuckState::Paired, 60, Mood::Okay)), {200,140,0}));
+  assert(eq(colorFor(st(DuckState::Paired, 60, Mood::Okay)), {255,35,0}));   // yellow tuned on the real LED (its green is strong)
   assert(eq(colorFor(st(DuckState::Paired, 20, Mood::Sick)), {220,0,0}));
   assert(eq(colorFor(st(DuckState::Paired)), {40,40,40}));                 // paired, no health yet
   assert(eq(colorFor(st(DuckState::UsbTest, 90, Mood::Healthy)), {0,180,0}));
@@ -35,6 +35,14 @@ int main() {
   assert(eq(colorFor(st(DuckState::Connecting)), {0,0,30}) && eq(colorFor(st(DuckState::Booting)), {0,0,30}));
   assert(eq(colorFor(st(DuckState::WifiFailed)), {120,0,120}) && eq(colorFor(st(DuckState::BadSecret)), {120,0,120}));
   assert(eq(toPinLevels({0,180,0}, false), {0,180,0}) && eq(toPinLevels({0,180,0}, true), {255,75,255}));
+
+  // "rgb R G B" typed in the Serial Monitor sets the LED by hand (for tuning colors to a real LED).
+  Rgb c;
+  assert(parseRgbLine("rgb 50 255 0", &c) && eq(c, {50,255,0}));
+  assert(parseRgbLine("RGB 0 0 0\r", &c) && eq(c, {0,0,0}));
+  assert(parseRgbLine("  rgb  255 10 7 ", &c) && eq(c, {255,10,7}));
+  for (const char* bad : {"rgb 256 0 0", "rgb 1 2", "rgb 1 2 3 4", "rgb a b c", "rgb -1 0 0", "42", "", "rgb"})
+    assert(!parseRgbLine(bad, &c));
 
   auto is = [](ScreenText t, const char* l1, const char* big, const char* l3) {
     return !strcmp(t.line1, l1) && !strcmp(t.big, big) && !strcmp(t.line3, l3); };

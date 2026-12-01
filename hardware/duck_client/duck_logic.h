@@ -55,6 +55,34 @@ inline bool parseHealthLine(const char* line, int* out) {
   return true;
 }
 
+// "rgb R G B" (any case, extra spaces OK): three whole numbers 0-255. For tuning colors by hand.
+inline bool parseRgbLine(const char* line, Rgb* out) {
+  if (line == nullptr) return false;
+  const char* p = line;
+  while (*p != '\0' && duckIsTrimChar(*p)) ++p;
+  if (tolower((unsigned char)p[0]) != 'r' || tolower((unsigned char)p[1]) != 'g' ||
+      tolower((unsigned char)p[2]) != 'b') return false;
+  p += 3;
+  int v[3];
+  for (int i = 0; i < 3; i++) {
+    if (!duckIsTrimChar(*p)) return false;  // a space before each number
+    while (*p != '\0' && duckIsTrimChar(*p)) ++p;
+    if (!isdigit((unsigned char)*p)) return false;
+    int n = 0, digits = 0;
+    while (isdigit((unsigned char)*p)) {
+      n = n * 10 + (*p - '0');
+      ++p;
+      if (++digits > 3) return false;
+    }
+    if (n > 255) return false;
+    v[i] = n;
+  }
+  while (*p != '\0' && duckIsTrimChar(*p)) ++p;
+  if (*p != '\0') return false;
+  if (out != nullptr) *out = Rgb{(uint8_t)v[0], (uint8_t)v[1], (uint8_t)v[2]};
+  return true;
+}
+
 // ---- Mood ----
 
 // The app's bands: >= 75 healthy, >= 50 okay, else sick. Negative = no score.
@@ -89,7 +117,7 @@ inline const char* moodWord(Mood m) {
 inline Rgb moodColor(Mood m) {
   switch (m) {
     case Mood::Healthy: return Rgb{0, 180, 0};
-    case Mood::Okay: return Rgb{200, 140, 0};
+    case Mood::Okay: return Rgb{255, 35, 0};   // yellow, tuned on the real LED (its green is much stronger than red)
     case Mood::Sick: return Rgb{220, 0, 0};
     case Mood::Unknown: return Rgb{40, 40, 40};
   }

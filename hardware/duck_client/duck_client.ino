@@ -174,11 +174,25 @@ void setLed(Rgb c) {
 }
 #endif
 
+// "rgb R G B" typed over USB holds that LED color for 30 s (and shows the numbers), for tuning colors.
+Rgb manualRgb = {0, 0, 0};
+unsigned long manualUntil = 0;
+const unsigned long MANUAL_MS = 30000;
+
 void showStatus() {
+  bool manual = millis() < manualUntil;
 #if USE_SCREEN
-  drawScreen(screenFor(status));
+  if (manual) {
+    static char rgbText[22];
+    snprintf(rgbText, sizeof rgbText, "R%d G%d B%d", manualRgb.r, manualRgb.g, manualRgb.b);
+    ScreenText t = {"LED color test", "", rgbText};
+    drawScreen(t);
+  } else {
+    drawScreen(screenFor(status));
+  }
 #endif
 #if USE_RGB
+  if (manual) { setLed(manualRgb); return; }
   Rgb c = colorFor(status);
   if (status.state == DuckState::Pairing && (millis() / BLINK_MS) % 2) c = Rgb{0, 0, 0};
   setLed(c);
@@ -195,7 +209,13 @@ void handleLine() {
   bool blank = true;
   for (size_t i = 0; i < lineLen; i++) if (!duckIsTrimChar(lineBuf[i])) blank = false;
   int v;
-  if (parseHealthLine(lineBuf, &v)) {
+  Rgb c;
+  if (parseRgbLine(lineBuf, &c)) {
+    manualRgb = c;
+    manualUntil = millis() + MANUAL_MS;
+    Serial.printf("LED set to %d %d %d for 30 s\n", c.r, c.g, c.b);
+  } else if (parseHealthLine(lineBuf, &v)) {
+    manualUntil = 0;
     status.score = v;
     status.mood = moodForScore(v);
     setState(DuckState::UsbTest);
