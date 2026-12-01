@@ -164,6 +164,7 @@ export interface BubbleState {
   phoneContacts?: Contact[];     // the address book, read after the contacts permission (stays on the phone)
   phoneCalendars?: PhoneCalendar[]; // the phone's calendars, read after the calendar permission
   calendarBlocks?: { day: string; blocks: FocusBlock[] }; // today's focus blocks planned from free calendar time
-  skippedBlock?: string;         // "<day>:<blockId>" the user ended early, so it doesn't start again today
+  skippedBlock?: string;
+  notificationsSeenAt?: string;  // last time the Notifications screen was opened (for "new" dots)         // "<day>:<blockId>" the user ended early, so it doesn't start again today
   sync: SyncState;
 }

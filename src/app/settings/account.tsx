@@ -25,6 +25,7 @@ export default function Account() {
   const { state, actions, cloud, syncing } = useBubble();
   const [logout, setLogout] = useState(false);
   const [erase, setErase] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [demo, setDemo] = useState<'ask' | 'busy' | 'done' | string | null>(null);
   const user = state.user;
   const pending = hasPendingSync(state.sync);
@@ -50,6 +51,7 @@ export default function Account() {
       }
     >
       <DetailHeader title="Account" />
+      {deleteError ? <Text style={[type.small, { color: colors.danger, marginBottom: 12 }]}>{deleteError}</Text> : null}
       <SectionLabel style={{ marginTop: 0 }}>PROFILE</SectionLabel>
       <Group>
         <Row left={<Badge icon="user" size={32} />} label="Name" sub={user?.name ?? 'You'} />
@@ -122,10 +124,10 @@ export default function Account() {
         cancelDanger
         confirm="Keep account"
         onCancel={async () => {
-          // Wizard of Oz: a real build deletes the Supabase user with a service-role function.
-          // Here the account is signed out and this phone is wiped.
+          // Deletes the Supabase account and everything in it (delete-account Edge Function), then this phone.
           setErase(false);
-          await actions.resetAll();
+          const r = await actions.deleteAccount();
+          if (!r.ok) return setDeleteError(r.error);
           router.replace('/(onboarding)/welcome');
         }}
         onConfirm={() => setErase(false)}

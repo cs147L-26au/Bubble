@@ -14,7 +14,7 @@ import * as Linking from 'expo-linking';
 import { AppState } from 'react-native';
 import { BubbleState, CoinEvent, DayOfWeek, DuckDevice, DuckHealth, DuckSignal, FocusBlock, FocusSession, FocusSettings, HealthDay, ItemCategory, SyncState } from './types';
 import { CLEAN_SYNC, DEFAULT_DUCK, DEFAULT_SETTINGS, initialState, loadState, resetState, saveState } from './storage';
-import { claimDuck, listenToDuck, pullAll, pullDuck, pushChanges, seedDemoHistory, unpairDuck } from './cloud';
+import { claimDuck, claimPressedDuck, deleteAccount, findPressedDuck, listenToDuck, pullAll, pullDuck, pushChanges, seedDemoHistory, unpairDuck } from './cloud';
 import { cloudEnabled, supabase } from './supabase';
 import { computeHealthDay, dayKey } from './duckHealth';
 import { busyTimes, loadCalendars, loadContacts, notificationPermission, notifyNow, Permission, planFocusBlocks, scheduleBlockReminders, setUpNotifications } from './device';
@@ -122,6 +122,12 @@ interface BubbleActions {
   recordBlockedAppOpen(appId: string): void;
   // Physical duck (Supabase duck_devices / duck_signals)
   linkDuck(deviceId: string, code: string): Promise<DuckResult>;
+  /** Setup "Looking for your duck…": a duck whose button was just pressed, if any. null = none yet. */
+  findNearbyDuck(): Promise<{ id: string; name: string } | null>;
+  pairNearbyDuck(deviceId: string): Promise<DuckResult>;
+  /** Settings · Account · Delete account: removes the account and its data from Supabase, then this phone. */
+  deleteAccount(): Promise<DuckResult>;
+  markNotificationsSeen(): void;
   // Phone permissions + data (device.ts). Each shows the iOS sheet the first time.
   syncContacts(ask?: boolean): Promise<Permission>;
   syncCalendars(ask?: boolean): Promise<Permission>;
@@ -440,6 +446,36 @@ export function BubbleProvider({ children }: { children: React.ReactNode }) {
         const p = await notificationPermission(true);
         setReminderTick((n) => n + 1);
         return p;
+      },
+      markNotificationsSeen: () => update((s) => ({ ...s, notificationsSeenAt: new Date().toISOString() })),
+      findNearbyDuck: async () => {
+        if (!stateRef.current.user?.cloud) return null;
+        try {
+          return await findPressedDuck();
+        } catch {
+          return null;
+        }
+      },
+      pairNearbyDuck: async (deviceId) => {
+        try {
+          const device = await claimPressedDuck(deviceId);
+          update((s) => ({ ...s, device, duck: { ...s.duck, connection: 'paired' } }), { duck: true });
+          return { ok: true };
+        } catch (e) {
+          return { ok: false, error: errMsg(e) };
+        }
+      },
+      deleteAccount: async () => {
+        if (stateRef.current.user?.cloud) {
+          try {
+            await deleteAccount();
+          } catch (e) {
+            return { ok: false, error: errMsg(e) };
+          }
+        }
+        if (supabase) await supabase.auth.signOut().catch(() => {});
+        setState(await resetState());
+        return { ok: true };
       },
       linkDuck: async (deviceId, code) => {
         if (!stateRef.current.user?.cloud) return { ok: false, error: 'Sign in to your Bubble account to link a duck.' };

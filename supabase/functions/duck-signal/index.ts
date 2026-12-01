@@ -16,6 +16,7 @@
 //
 // Types the duck may send: phone_docked, phone_undocked, button, squeeze, heartbeat.
 // Reply: { ok, paired, stored, duck: { mood, score } } so the duck can show the health with its light.
+// Unpaired duck: pressing its button ("button" signal) makes it findable by the app for 2 minutes.
 //
 // The duck authenticates with its own secret, not a user login, so this function
 // is deployed with JWT verification off and checks the secret itself (hash in duck_secrets, which the app can't
@@ -74,7 +75,14 @@ Deno.serve(async (req) => {
   if (typeof body.firmware === 'string') patch.firmware = body.firmware.slice(0, 40);
   await admin.from('duck_devices').update(patch).eq('id', deviceId);
 
-  if (!device.user_id) return reply(200, { ok: true, paired: false, stored: 0, duck: null });
+  if (!device.user_id) {
+    // Not paired yet: a button press puts the duck in pairing mode for 2 minutes, so the app's
+    // "Looking for your duck…" screen can find it (find_pressed_duck / claim_pressed_duck).
+    const list = Array.isArray(body.signals) ? body.signals : body.type ? [body] : [];
+    const pressed = list.some((x) => x && typeof x === 'object' && (x as Record<string, unknown>).type === 'button');
+    if (pressed) await admin.from('duck_devices').update({ last_press_at: new Date().toISOString() }).eq('id', deviceId);
+    return reply(200, { ok: true, paired: false, pairing: pressed, stored: 0, duck: null });
+  }
 
   // Signals.
   const raw = Array.isArray(body.signals) ? body.signals : body.type ? [body] : [];

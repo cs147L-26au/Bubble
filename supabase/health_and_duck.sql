@@ -181,3 +181,35 @@ end $$;
 --   insert into public.duck_devices (id) values ('duck-002');
 --   insert into public.duck_secrets (device_id, secret_hash)
 --   values ('duck-002', encode(extensions.digest('the-secret', 'sha256'), 'hex'));
+
+-- ───────────── pairing by pressing the duck's button ─────────────
+-- An unpaired duck that sends a "button" signal is findable for 2 minutes (duck-signal sets last_press_at);
+-- the app's "Looking for your duck…" screen finds it and pairs it to the signed-in user.
+alter table public.duck_devices add column if not exists last_press_at timestamptz;
+
+create or replace function public.find_pressed_duck()
+returns table (id text, name text)
+language sql security definer set search_path = '' stable as $$
+  select d.id, d.name from public.duck_devices d
+  where auth.uid() is not null and d.user_id is null and d.last_press_at > now() - interval '2 minutes'
+  order by d.last_press_at desc limit 1;
+$$;
+
+create or replace function public.claim_pressed_duck(p_device_id text)
+returns public.duck_devices
+language plpgsql security definer set search_path = '' as $$
+declare d public.duck_devices;
+begin
+  if auth.uid() is null then raise exception 'Sign in to pair a duck.'; end if;
+  update public.duck_devices
+     set user_id = auth.uid(), paired_at = now(), last_press_at = null
+   where id = p_device_id and user_id is null and last_press_at > now() - interval '3 minutes'
+  returning * into d;
+  if d.id is null then raise exception 'That duck stopped looking. Press its button and try again.'; end if;
+  return d;
+end $$;
+
+revoke all on function public.find_pressed_duck() from public, anon;
+revoke all on function public.claim_pressed_duck(text) from public, anon;
+grant execute on function public.find_pressed_duck() to authenticated;
+grant execute on function public.claim_pressed_duck(text) to authenticated;

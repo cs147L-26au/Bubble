@@ -1,5 +1,8 @@
 // Step 1 · Pair, name, and adopt a duck without leaving the setup step.
-// Bluetooth and discovery remain Wizard of Oz; Settings keeps its shorter Done flow.
+// Real pairing (signed-in account): "Looking for your duck…" asks you to press the duck's button. The duck
+// tells Supabase it was pressed (duck-signal), the app finds that duck (find_pressed_duck) and "Pair This
+// Duck" links it to your account (claim_pressed_duck). The duck talks over Wi-Fi; the Bluetooth wording is
+// the Figma's. Signed out (phone-only), discovery stays Wizard of Oz so the walkthrough still works.
 
 import { Feather } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
@@ -21,12 +24,36 @@ export default function Pair() {
   const [askBluetooth, setAskBluetooth] = useState(false);
   const [name, setName] = useState(state.duck.name || 'Pip');
   const [adoptedAt, setAdoptedAt] = useState(() => new Date());
+  const [found, setFound] = useState<{ id: string; name: string } | null>(null);
+  const [pairError, setPairError] = useState<string | null>(null);
+  const realPairing = !!state.user?.cloud;
 
   useEffect(() => {
     if (phase !== 'searching') return;
-    const timer = setTimeout(() => setPhase('found'), 5000);
-    return () => clearTimeout(timer);
-  }, [phase]);
+    if (!realPairing) {
+      const timer = setTimeout(() => setPhase('found'), 5000); // Wizard of Oz when signed out
+      return () => clearTimeout(timer);
+    }
+    // Ask Supabase every 2 s for a duck whose button was just pressed; give up after 60 s.
+    let live = true;
+    const startedAt = Date.now();
+    setFound(null);
+    setPairError(null);
+    const poll = async () => {
+      if (!live) return;
+      const duck = await actions.findNearbyDuck();
+      if (!live) return;
+      if (duck) {
+        setFound(duck);
+        setPhase('found');
+      } else if (Date.now() - startedAt > 60_000) setPhase('lost');
+      else setTimeout(poll, 2000);
+    };
+    void poll();
+    return () => {
+      live = false;
+    };
+  }, [phase, realPairing]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const onward = () => (inSettings ? router.back() : router.push('/(onboarding)/block'));
   const back = () => {
@@ -58,16 +85,24 @@ export default function Pair() {
     },
     searching: {
       title: inSettings ? 'Pair another duck' : 'Looking for your duck…', hl: 'duck',
-      sub: inSettings ? 'Keep the duck you want to pair nearby.' : 'Keep your duck nearby while we look.',
+      sub: realPairing
+        ? 'Press the button on your duck. Make sure it’s plugged in and on Wi-Fi.'
+        : inSettings ? 'Keep the duck you want to pair nearby.' : 'Keep your duck nearby while we look.',
     },
-    found: { title: 'We found your duck!', hl: 'duck', sub: 'Bubble Duck is ready to be your focus buddy.' },
+    found: {
+      title: 'We found your duck!', hl: 'duck',
+      sub: pairError ?? (found ? `${found.name} (${found.id}) is ready to be your focus buddy.` : 'Bubble Duck is ready to be your focus buddy.'),
+    },
     paired: { title: 'You’re paired!', hl: 'paired', sub: 'You and your duck are ready for a fresh start.' },
     name: { title: 'Name your duck', hl: 'duck', sub: 'This little one is yours now. What should we call it?' },
     adopted: {
       title: `${state.duck.name} is officially yours!`, hl: 'yours',
       sub: `${state.duck.name} is now yours to take care of. When your digital habits are healthy, ${state.duck.name} is too.`,
     },
-    lost: { title: 'Can’t find your duck?', hl: 'duck', sub: 'That’s okay. Bring it closer and try again.' },
+    lost: {
+      title: 'Can’t find your duck?', hl: 'duck',
+      sub: realPairing ? 'Check it’s plugged in and on Wi-Fi, then press its button again.' : 'That’s okay. Bring it closer and try again.',
+    },
     rescan: { title: 'Pair another duck', hl: 'duck', sub: 'Keep the duck you want to pair nearby.' },
   };
   const c = copy[phase];
@@ -92,7 +127,16 @@ export default function Pair() {
       <Button label="Scan Again" onPress={() => setPhase('searching')} />
     ) : phase === 'found' ? (
       <>
-        <Button label="Pair This Duck" onPress={() => { actions.setDuckConnection('paired'); setPhase('paired'); }} />
+        <Button
+          label="Pair This Duck"
+          onPress={async () => {
+            if (realPairing && found) {
+              const r = await actions.pairNearbyDuck(found.id);
+              if (!r.ok) return setPairError(r.error);
+            } else actions.setDuckConnection('paired');
+            setPhase('paired');
+          }}
+        />
         <Button label="Find Another Duck" kind="text" onPress={() => setPhase('rescan')} />
       </>
     ) : phase === 'paired' ? (

@@ -7,8 +7,10 @@ cd Bubble
 npm ci          # or: npm install
 ```
 
-## 2. (Optional) Turn on the cloud backend
-The app works with no setup: data saves on the phone. To sync accounts and data with Supabase:
+## 2. The cloud backend (already connected)
+The app has our Supabase project's address and public key built in (`src/data/supabase.ts`), so everyone's app
+uses the same real backend with no `.env`. (The anon key is public by design; row-level security protects the data.)
+To set up a fresh Supabase project instead:
 
 1. Create a free project at supabase.com.
 2. SQL Editor → paste `supabase/schema.sql` → **Run**, then `supabase/health_and_duck.sql` → **Run**.
@@ -86,12 +88,22 @@ on a phone, an iOS Shortcuts automation opens Bubble's "This app is blocked" scr
    Outside focus, or for an app that isn't blocked, Bubble says it's free to use.
 Turn the automation on for demos; iOS runs it every time the app opens.
 
+## Duck pairing (real)
+Setup → "Looking for your duck…" → **press the duck's button**. An unpaired duck that sends a `button` signal is
+findable for 2 minutes; the app finds it and "Pair This Duck" links it to your account. No hardware yet?
+`node scripts/duck-sim.mjs button` while the screen is looking. (Settings → Duck & device → Link over Wi-Fi with the
+ID + code still works too.) Signed out, pairing stays pretend so the walkthrough never gets stuck.
+
 ## Wizard of Oz (not real in the prototype)
-- **App blocking**: the shield above is ours, not iOS Screen Time; the Shortcut only redirects.
-- **Bluetooth duck pairing** in onboarding always succeeds; the real link is Wi-Fi (The physical duck, above).
-- **Time spent in blocked apps**: sessions count the full time as focused; only blocked-app *opens* lower health.
-- Without Supabase keys the phone-only build shows 3 sample weeks; on the web build, contacts and calendars are the
-  sample lists (no device access in a browser).
+- **App blocking**: the shield is ours, not iOS Screen Time (Apple only gives that to approved apps); the iOS Shortcut
+  above only redirects. Bubble can't see or close other apps.
+- **Which apps you can block**: a fixed list. iOS doesn't let apps read the phone's installed apps.
+- **Time spent in blocked apps**: not measured; only blocked-app *opens* (from the Shortcut) lower health.
+- **Pairing when signed out**, and contacts/calendars on the **web build** (a browser can't read them): sample data.
+
+Everything else is real: accounts, sync, health from real sessions + duck signals, contacts, calendars, focus-block
+reminders, automatic focus sessions, the notifications inbox (built from what happened), duck pairing, and
+deleting an account (`delete-account` Edge Function removes all of its data).
 
 ## AI use (A8 allows it if credited)
 Backend, Supabase schema, duck firmware, and the phone-data/time-blocking code were written with help from Claude

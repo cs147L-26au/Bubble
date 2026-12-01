@@ -281,3 +281,28 @@ export function listenToDuck(
     client.removeChannel(channel);
   };
 }
+
+/** A duck whose button was pressed in the last 2 minutes and isn't paired yet ("Looking for your duck…"). */
+export async function findPressedDuck(): Promise<{ id: string; name: string } | null> {
+  if (!supabase) return null;
+  const { data, error } = await supabase.rpc('find_pressed_duck');
+  if (error) throw new Error(error.message);
+  const row = (Array.isArray(data) ? data[0] : data) as { id: string; name: string } | undefined;
+  return row ?? null;
+}
+
+/** Pair the duck that was just found. */
+export async function claimPressedDuck(deviceId: string): Promise<DuckDevice> {
+  if (!supabase) throw new Error('Pairing needs the Supabase connection.');
+  const { data, error } = await supabase.rpc('claim_pressed_duck', { p_device_id: deviceId });
+  if (error) throw new Error(error.message);
+  return deviceFromRow(data as DeviceRow);
+}
+
+/** Permanently delete the signed-in account and everything in it (delete-account Edge Function). */
+export async function deleteAccount(): Promise<void> {
+  if (!supabase) throw new Error('Deleting an account needs the Supabase connection.');
+  const { data, error } = await supabase.functions.invoke('delete-account', { method: 'POST' });
+  if (error) throw new Error(error.message);
+  if (data && (data as { ok?: boolean }).ok === false) throw new Error((data as { error?: string }).error ?? 'Could not delete the account.');
+}
