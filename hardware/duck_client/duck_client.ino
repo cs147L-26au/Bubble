@@ -230,7 +230,10 @@ void handleButton(unsigned long now) {
     if (!buttonDown) {                 // counts on release
       Serial.println("button pressed");
       enqueue("button");
-      if (status.state == DuckState::Unpaired) setState(DuckState::Pairing);   // instant feedback; server confirms
+#if USE_WIFI
+      // Instant feedback, only when the press can actually reach the server (it confirms).
+      if (status.state == DuckState::Unpaired && WiFi.status() == WL_CONNECTED) setState(DuckState::Pairing);
+#endif
     }
   }
 }
@@ -324,6 +327,8 @@ void handleWifi(unsigned long now) {
   } else if (!up && wasConnected) {
     Serial.println("Wi-Fi lost");
     status.offline = true;
+    // Paired ducks keep their number (with "offline"); otherwise say Wi-Fi is the problem.
+    if (status.state != DuckState::Paired && status.state != DuckState::UsbTest) setState(DuckState::WifiFailed);
   }
   wasConnected = up;
   if (up) return;
