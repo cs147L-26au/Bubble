@@ -46,6 +46,7 @@ const PRODUCTIVE = [
   'code', 'visual studio code', 'cursor', 'xcode', 'terminal', 'iterm2', 'warp', 'android studio', 'figma',
   'notion', 'obsidian', 'microsoft word', 'microsoft excel', 'microsoft powerpoint', 'pages', 'numbers',
   'keynote', 'preview', 'zoom.us', 'github desktop', 'expo orbit', 'simulator', 'arduino ide', 'goodnotes',
+  'claude', 'chatgpt',
   // sites
   'docs.google.com', 'drive.google.com', 'slides.google.com', 'sheets.google.com', 'github.com', 'canvas.stanford.edu',
   'stanford.edu', 'cs147.stanford.edu', 'ed.stanford.edu', 'edstem.org', 'overleaf.com', 'stackoverflow.com',
