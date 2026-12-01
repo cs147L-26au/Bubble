@@ -361,6 +361,15 @@ void setup() {
   pinMode(PIN_LED_R, OUTPUT);
   pinMode(PIN_LED_G, OUTPUT);
   pinMode(PIN_LED_B, OUTPUT);
+  // Light test: red, green, blue for half a second each, so a wiring problem shows at every restart.
+  const Rgb test[] = {{255, 0, 0}, {0, 255, 0}, {0, 0, 255}};
+  const char* names[] = {"red", "green", "blue"};
+  for (int i = 0; i < 3; i++) {
+    Serial.printf("light test: %s\n", names[i]);
+    setLed(test[i]);
+    delay(500);
+  }
+  setLed(Rgb{0, 0, 0});
 #endif
 #if USE_BUTTON
   pinMode(PIN_BUTTON, INPUT_PULLUP);
