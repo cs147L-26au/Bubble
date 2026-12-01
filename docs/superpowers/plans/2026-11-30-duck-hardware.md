@@ -6,13 +6,13 @@
 
 **Architecture:** All decisions that don't need hardware live in one header-only file (`duck_logic.h`: parse a typed number, mood bands, LED color, screen text), unit-tested on the Mac with plain C++. The sketch (`duck_client.ino`) is thin glue: Wi-Fi + HTTPS to the existing `duck-signal` Edge Function (Quynh's queue/send code), BOOT button, Serial test mode, LED PWM and OLED drawing, each behind an on/off switch. No backend or app changes.
 
-**Tech Stack:** ESP32 DevKit V1, Arduino-ESP32 core 3.x (FQBN `esp32:esp32:esp32`), ArduinoJson v7, Adafruit SSD1306 + Adafruit GFX, `arduino-cli` (compile/upload), Arduino IDE (Aditi's Serial Monitor), host `c++ -std=c++17` for logic tests.
+**Tech Stack:** ESP32 DevKit V1, Arduino-ESP32 core 2.0.17 (FQBN `esp32:esp32:esp32`; 3.x too big for the free disk), ArduinoJson v7, Adafruit SSD1306 + Adafruit GFX, `arduino-cli` (compile/upload, and `arduino-cli monitor` as Aditi's Serial Monitor), host `c++ -std=c++17` for logic tests.
 
 **Spec:** `docs/superpowers/specs/2026-11-30-duck-hardware-design.md`
 
 ## Global Constraints
 
-- Pins: RGB red/green/blue = GPIO 25/26/27 (each through 220 Ω); button = GPIO 0 (built-in BOOT, `INPUT_PULLUP`, LOW = pressed); OLED I2C SDA 21 / SCL 22, address `0x3C`, 128×64; phone sensor GPIO 14 (switched off).
+- Pins: RGB red/green/blue = GPIO 19/18/4 (each through 220 Ω; right-side header); button = GPIO 0 (built-in BOOT, `INPUT_PULLUP`, LOW = pressed); OLED I2C SDA 21 / SCL 22, address `0x3C`, 128×64; phone sensor GPIO 14 (switched off).
 - Switches, each `#ifndef`-guarded so a compile flag can override: `USE_WIFI 1`, `USE_SCREEN 1`, `USE_RGB 1`, `USE_BUTTON 1`, `USE_PHONE_SENSOR 0`, `COMMON_ANODE 0`.
 - Server contract unchanged: `POST {SUPABASE_URL}/functions/v1/duck-signal`, body `{device_id, secret, firmware, signals:[{type, age_s, id}]}`; replies `{ok, paired, pairing?, stored, duck:{mood,score}|null}`, 401 = wrong ID/secret.
 - Mood bands (the app's): score ≥ 75 healthy, ≥ 50 okay, else sick. Color follows the server's `mood` string when present.
@@ -46,14 +46,14 @@ Aditi builds the circuit while Claude explains; the guide is written for someone
   Copy the spec's layout table verbatim. Explain: rows a–e connect, f–j connect, the middle gap separates them; rails run lengthwise; why each LED color needs a resistor; never put the OLED's 4 pins across one row; reading resistor stripes (starts red-red = 220 Ω).
 
 - [ ] **Step 2: Aditi moves the ESP32 to the small board**
-  Rows 16–30, USB hanging off the bottom edge, pins in columns b and i. Check: one free hole (a / j) beside every pin; the labels D25, D26, D27 sit in rows 23–25 on the left, 3V3 in row 30 and GND in row 29 on the right. If the rows differ, use the printed label rows instead and note them in the README. Then add the two power jumpers: j30 → right + rail, j29 → right – rail.
+  Rows 16–30, USB hanging off the bottom edge, pins in columns a and i (the board is 1.0" wide). Check: one free hole in column j beside every right-side pin; D22 row 17, D21 row 20, D19 row 21, D18 row 22, D4 row 26, GND row 29, 3V3 row 30. If the rows differ, use the printed label rows instead and note them in the README. Then add the two power jumpers: j30 → right + rail, j29 → right – rail.
 
 - [ ] **Step 3: LED type test (USB plugged in for power)**
-  LED legs in h2 (red), h3 (long), h4 (green), h5 (blue). Long leg: jumper `j3` → – rail. Red: 220 Ω e2–f2, then jumper a2 → + rail.
+  LED legs in c2 (red), c3 (long), c4 (green), c5 (blue). Long leg: jumper `a3` → – rail. Red: 220 Ω e2–f2, then jumper j2 → + rail.
   Expected: red lights → **common cathode**. If dark, move the long leg's wire to + and the a2 jumper to – ; red lights → **common anode**. Record the answer in the README.
 
 - [ ] **Step 4: Finish the build per the table**
-  Move the rail end of the a2 jumper to a23 (D25); add e4–f4 + a4→a24 (D26), e5–f5 + a5→a25 (D27); the long leg's j3 jumper stays on whichever rail lit the LED; OLED GND→–, VCC→+, SCL→j17, SDA→j20 (female-to-male wires preferred; otherwise pins down one column in the free left half, rows 8–11).
+  Move the rail end of the j2 jumper to j21 (D19); add e4–f4 + j4→j22 (D18), e5–f5 + j5→j26 (D4); the long leg's a3 jumper stays on whichever rail lit the LED; OLED GND→–, VCC→+, SCL→j17, SDA→j20 (female-to-male wires preferred; otherwise pins down column a, rows 7–10, screen hanging off the left edge).
   Check: a photo matches the table; nothing gets warm; the ESP32's power LED stays on.
 
 - [ ] **Step 5: Commit**
@@ -161,11 +161,11 @@ git commit -m "Duck firmware: tested logic for mood, colors, screen text, USB in
 
 - [ ] **Step 1: Install the toolchain**
 ```bash
-brew install arduino-cli && brew install --cask arduino-ide
-arduino-cli core update-index && arduino-cli core install esp32:esp32
+brew install arduino-cli
+arduino-cli core update-index && arduino-cli core install esp32:esp32@2.0.17
 arduino-cli lib install "Adafruit SSD1306" "Adafruit GFX Library" "ArduinoJson"
 ```
-Expected: `arduino-cli core list` shows `esp32:esp32` 3.x; `arduino-cli lib list` shows the three libraries (ArduinoJson 7.x).
+Expected: `arduino-cli core list` shows `esp32:esp32` 2.0.17; `arduino-cli lib list` shows the three libraries (ArduinoJson 7.x).
 
 - [ ] **Step 2: Create `secrets.h`** from `secrets.example.h`: `DUCK_ID`/`DUCK_SECRET` from `.env`, `SUPABASE_URL "https://omqlzjktrpdqwjddunqg.supabase.co"`, Wi-Fi left as placeholders for Aditi. Check: `git check-ignore hardware/duck_client/secrets.h` prints the path.
 
@@ -200,7 +200,7 @@ git commit -m "Duck firmware: Wi-Fi pairing, RGB LED, OLED health number, USB te
 Run: `arduino-cli board list` → note `/dev/cu.usbserial-*` (none listed → try another cable; many are charge-only). Then `arduino-cli upload -p <port> --fqbn esp32:esp32:esp32 hardware/duck_client`.
 Expected: `Hard resetting via RTS pin...`. If `Wrong boot mode detected`, hold BOOT while it says `Connecting...`.
 
-- [ ] **Step 10: Bring-up checks with Aditi** (Arduino IDE → Serial Monitor, 115200)
+- [ ] **Step 10: Bring-up checks with Aditi** (Serial Monitor: `arduino-cli monitor -p <port> -c baudrate=115200` in Terminal)
   - a. Press EN: Serial `Bubble duck 0.2.0`; OLED "Connecting to Wi-Fi" + network name; LED dim blue.
   - b. With Serial Monitor set to "Newline", type `20`, `60`, `90` → red / yellow / green, OLED "USB test" + number + mood. Switch to "No line ending", type `42` → yellow, `42`. Colors in the wrong places → swap pin constants; everything inverted → flip `COMMON_ANODE`.
   - c. Pull the OLED's VCC wire, press EN → Serial says `Screen not found at 0x3C…`; typing `90` still turns the LED green. Reconnect, press EN.

@@ -32,33 +32,36 @@ Aditi picked A. B is kept as a fallback inside A (see "USB mode").
 ## Hardware
 ESP32 DevKit V1 (30-pin), 0.96" 128×64 white I2C OLED (SSD1306-compatible, "CMF12864"), one 4-leg RGB LED,
 220 Ω resistors. Everything is rebuilt on the **small 400-hole breadboard** (rows 1–30, columns a–e | f–j,
-a +/– power rail pair on each side). Same pins as before (D25/D26/D27), so the code doesn't care which board.
+a +/– power rail pair on each side). The ESP32 is 1.0" wide, so on this board only one side of it gets free
+holes; all the pins we use are on its right-side header (3V3, GND, D21, D22 and three free pins for the LED).
 
 | Part | Connects to |
 |---|---|
 | OLED VCC / GND | 3V3 / GND |
 | OLED SDA / SCL | D21 / D22 |
-| RGB red / green / blue leg | 220 Ω → D25 / D26 / D27 (one resistor per color) |
+| RGB red / green / blue leg | 220 Ω → D19 / D18 / D4 (one resistor per color) |
 | RGB shared (longest) leg | GND if common cathode, 3V3 if common anode (found with a 1-minute test) |
 | Pairing button | Built-in **BOOT** button (GPIO 0) — nothing to wire |
 
 ### Layout on the small breadboard
 Hold the board so the numbers read normally: row 1 at the top, columns a–e left of the middle gap, f–j right.
 ```
- rows 1–15  : free area → RGB LED (right half, rows 2–5) + its 3 resistors across the gap
- rows 16–30 : ESP32, USB port hanging off the bottom edge, pins in column b (left) and column i (right)
-              → one free hole per pin: column a (left pins), column j (right pins)
+ rows 1–12  : free area → RGB LED (left half, column c, rows 2–5) + its 3 resistors across the gap
+ rows 16–30 : ESP32, USB port hanging off the bottom edge, pins in column a (left) and column i (right)
+              → one free hole per right-side pin, in column j; left-side pins are not reachable
  right rails: + = 3V3, – = GND
 ```
 | Item | Holes |
 |---|---|
 | ESP32 3V3 → right + rail | j30 → + |
 | ESP32 GND → right – rail | j29 → – |
-| RGB legs (red, long, green, blue) | h2, h3, h4, h5 |
-| RGB long leg → rail | j3 → – (common cathode) or + (common anode) |
+| RGB legs (red, long, green, blue) | c2, c3, c4, c5 |
+| RGB long leg → rail | a3 → – (common cathode) or + (common anode) |
 | 220 Ω resistors across the gap | e2–f2 (red), e4–f4 (green), e5–f5 (blue) |
-| Jumpers to the ESP32 | a2 → a23 (D25), a4 → a24 (D26), a5 → a25 (D27) |
+| Jumpers to the ESP32 | j2 → j21 (D19), j4 → j22 (D18), j5 → j26 (D4) |
 | OLED | GND → –, VCC → +, SCL → j17 (D22), SDA → j20 (D21) |
+
+Interactive version of this layout: https://claude.ai/artifact/6nvuHDcB8RzTtyQBWxNhdD
 
 Row numbers for ESP32 pins assume the standard DevKit V1 pin order (EN top-left … VIN bottom-left,
 D23 top-right … 3V3 bottom-right); the guide tells Aditi to confirm each by the printed label.
@@ -117,9 +120,10 @@ Sofia's `scripts/duck-usb.mjs`, which sends `"<health>\n"` over the same port �
 - `duck-001` is currently **unpaired** (`{"paired":false}`), so press-to-pair can find it.
 
 ## Calls made by Claude (correct any)
-- Pins D25/D26/D27 for the RGB LED (reuses existing wiring); BOOT as the button.
+- Pins D19/D18/D4 for the RGB LED (right-side header, no boot-strapping pins); BOOT as the button.
 - Traffic-light colors (Sofia's sketch had yellow as the healthiest).
-- Tools: Arduino IDE for Aditi (Upload + Serial Monitor); `arduino-cli` installed so Claude can compile-check.
+- Tools: `arduino-cli` with ESP32 core **2.0.17** (core 3.x needs ~6–8 GB; the Mac had too little free disk).
+  No Arduino IDE (also disk): Aditi's Serial Monitor is `arduino-cli monitor` in Terminal.
   Libraries: Adafruit SSD1306, Adafruit GFX, ArduinoJson v7.
 - Deliverables: new `hardware/duck_client/duck_client.ino` (replaces the current one on this branch) and
   `hardware/README.md` (wiring + testing guide, written for someone new to breadboards).
