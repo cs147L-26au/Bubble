@@ -17,6 +17,8 @@
 // Types the duck may send: phone_docked, phone_undocked, button, squeeze, heartbeat.
 // Reply: { ok, paired, stored, duck: { mood, score } } so the duck can show the health with its light.
 // Unpaired duck: pressing its button ("button" signal) makes it findable by the app for 2 minutes.
+// Paired duck: a new button press turns focus on for 50 minutes (or off, if it was on) in focus_gate, so the phone
+// blocks distracting apps and the Mac tracker turns on the Bubble Focus, even when the app is closed.
 //
 // The duck authenticates with its own secret, not a user login, so this function
 // is deployed with JWT verification off and checks the secret itself (hash in duck_secrets, which the app can't
@@ -26,6 +28,7 @@ import { createClient } from 'jsr:@supabase/supabase-js@2';
 const DUCK_TYPES = new Set(['phone_docked', 'phone_undocked', 'button', 'squeeze', 'heartbeat']);
 const MAX_SIGNALS = 50;
 const MAX_AGE_S = 7 * 24 * 3600; // buffered signals older than a week are dropped
+const BUTTON_FOCUS_MIN = 50;     // same as the app's DUCK_BUTTON_MINUTES
 
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
   auth: { persistSession: false },
@@ -107,12 +110,27 @@ Deno.serve(async (req) => {
   }
   let stored = 0;
   if (rows.length) {
-    const { data, error } = await admin.from('duck_signals').upsert(rows, { onConflict: 'client_id', ignoreDuplicates: true }).select('id');
+    const { data, error } = await admin.from('duck_signals').upsert(rows, { onConflict: 'client_id', ignoreDuplicates: true }).select('id, type, occurred_at');
     if (error) return reply(500, { ok: false, error: 'Could not store signals.' });
     stored = data?.length ?? 0;
+    // A fresh button press (not a retry, not from the buffer) toggles focus.
+    const press = (data ?? []).some((r) => r.type === 'button' && now - Date.parse(r.occurred_at) < 2 * 60_000);
+    if (press) {
+      const { data: g } = await admin.from('focus_gate').select('focus_until').eq('user_id', device.user_id).maybeSingle();
+      const on = !!g?.focus_until && Date.parse(g.focus_until) > now;
+      const t = new Date(now).toISOString();
+      await admin.from('focus_gate').upsert(
+        on
+          ? { user_id: device.user_id, focus_started_at: null, focus_until: null, changed_by: 'duck', updated_at: t }
+          : { user_id: device.user_id, focus_started_at: t, focus_until: new Date(now + BUTTON_FOCUS_MIN * 60_000).toISOString(), unlocked_until: null, changed_by: 'duck', updated_at: t },
+        { onConflict: 'user_id' },
+      );
+    }
   }
 
   // Latest health, for the duck's light.
   const { data: h } = await admin.from('health_days').select('mood, score, day').eq('user_id', device.user_id).order('day', { ascending: false }).limit(1).maybeSingle();
-  return reply(200, { ok: true, paired: true, stored, duck: h ? { mood: h.mood, score: h.score } : null });
+  const { data: gate } = await admin.from('focus_gate').select('focus_until').eq('user_id', device.user_id).maybeSingle();
+  const focusing = !!gate?.focus_until && Date.parse(gate.focus_until) > Date.now();
+  return reply(200, { ok: true, paired: true, stored, focusing, duck: h ? { mood: h.mood, score: h.score } : null });
 });

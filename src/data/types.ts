@@ -172,6 +172,7 @@ export interface BubbleState {
   sessions: FocusSession[];
   activeSession?: ActiveSession | null;
   signals?: DuckSignal[];        // last ~30 days, newest last (no heartbeats)
+  gateToken?: string;            // private token for the iPhone Shortcut that blocks apps during focus (focus_gate)
   computerUsage?: ComputerUsage[]; // last ~14 days of Mac tracker minutes, from Supabase
   healthHistory?: HealthDay[];   // saved daily scores from Supabase, for days this phone has no data for
   device?: DuckDevice | null;    // the physical duck, once linked

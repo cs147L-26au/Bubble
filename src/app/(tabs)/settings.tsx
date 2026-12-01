@@ -65,6 +65,7 @@ export default function Settings() {
         />
         <Row left={<Badge icon="grid" size={32} />} label="Blocked apps" right={<Chevron />} onPress={() => router.push('/settings/blocked')} />
         <Row left={<Badge icon="clock" size={32} />} label="Blocked hours" right={<Chevron />} onPress={() => router.push('/settings/hours')} />
+        <Row left={<Badge icon="smartphone" size={32} />} label="Block apps on this iPhone" sub="One-time Shortcuts setup" right={<Chevron />} onPress={() => router.push('/settings/block-phone')} />
       </Group>
 
       <SectionLabel>WHO GETS THROUGH</SectionLabel>

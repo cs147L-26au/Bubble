@@ -243,6 +243,62 @@ export async function pullDuck(userId: string, sinceIso: string): Promise<{ sign
   return { signals: ((signals.data ?? []) as SignalRow[]).map(signalFromRow), device: device.data ? deviceFromRow(device.data as DeviceRow) : null };
 }
 
+/* ---------- app blocking (focus_gate, One Sec style) ---------- */
+
+/** Focus state the iPhone Shortcut and the Mac tracker read. The duck's button can change it too (changedBy 'duck'). */
+export interface FocusGate {
+  token: string;
+  focusStartedAt: string | null;
+  focusUntil: string | null;
+  changedBy: 'app' | 'duck';
+  updatedAt: string;
+}
+const GATE_COLS = 'token, focus_started_at, focus_until, changed_by, updated_at';
+interface GateRow { token: string; focus_started_at: string | null; focus_until: string | null; changed_by: 'app' | 'duck'; updated_at: string }
+const gateFromRow = (r: GateRow): FocusGate => ({ token: r.token, focusStartedAt: r.focus_started_at, focusUntil: r.focus_until, changedBy: r.changed_by, updatedAt: r.updated_at });
+
+/** Read this user's focus gate, creating it (with a fresh private token) the first time. */
+export async function loadGate(userId: string): Promise<FocusGate> {
+  if (!supabase) throw new Error('Supabase is not configured');
+  const got = await supabase.from('focus_gate').select(GATE_COLS).eq('user_id', userId).maybeSingle();
+  if (got.error) throw got.error;
+  if (got.data) return gateFromRow(got.data as GateRow);
+  const made = await supabase.from('focus_gate').upsert({ user_id: userId }, { onConflict: 'user_id' }).select(GATE_COLS).single();
+  if (made.error) throw made.error;
+  return gateFromRow(made.data as GateRow);
+}
+
+/** Save what the phone knows: focusing until when, which apps are blocked, where the block screen is. */
+export async function saveGate(
+  userId: string,
+  g: { focusStartedAt: string | null; focusUntil: string | null; blockedApps: string[]; blockingEnabled: boolean; openUrl: string },
+): Promise<void> {
+  if (!supabase) return;
+  const { error } = await supabase
+    .from('focus_gate')
+    .update({
+      focus_started_at: g.focusStartedAt,
+      focus_until: g.focusUntil,
+      blocked_apps: g.blockedApps,
+      blocking_enabled: g.blockingEnabled,
+      open_url: g.openUrl,
+      changed_by: 'app',
+      updated_at: new Date().toISOString(),
+    })
+    .eq('user_id', userId);
+  if (error) throw error;
+}
+
+/** "Open anyway for 5 min": the Shortcut lets every app through until then. */
+export async function unlockGate(userId: string, minutes: number): Promise<void> {
+  if (!supabase) return;
+  const { error } = await supabase
+    .from('focus_gate')
+    .update({ unlocked_until: new Date(Date.now() + minutes * 60_000).toISOString() })
+    .eq('user_id', userId);
+  if (error) throw error;
+}
+
 /** Minutes per app/website from the Mac tracker (scripts/mac-tracker.mjs) for the last `days` days. */
 export async function pullComputerUsage(userId: string, days = 14): Promise<ComputerUsage[]> {
   if (!supabase) return [];

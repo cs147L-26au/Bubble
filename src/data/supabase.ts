@@ -25,6 +25,7 @@ export const supabase: SupabaseClient | null =
     : null;
 
 export const cloudEnabled = supabase !== null;
+export const supabaseUrl = url;
 
 // Refresh the login token only while the app is open (Supabase's recommended React Native setup).
 if (supabase) {

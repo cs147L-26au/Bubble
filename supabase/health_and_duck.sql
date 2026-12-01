@@ -237,3 +237,25 @@ alter table public.health_days
   add column if not exists productive_minutes  integer check (productive_minutes >= 0),
   add column if not exists distracting_minutes integer check (distracting_minutes >= 0),
   add column if not exists idle_minutes        integer check (idle_minutes >= 0);
+
+-- ───────────── app blocking: focus_gate (One Sec style) ─────────────
+-- The iPhone Shortcut asks the focus-gate Edge Function "is this user focusing?" with a private token, and only then
+-- opens Bubble's block screen. The app, the duck's button (duck-signal) and the Mac tracker keep it current.
+create table if not exists public.focus_gate (
+  user_id          uuid primary key references auth.users(id) on delete cascade,
+  token            text not null unique default encode(extensions.gen_random_bytes(12), 'hex'),
+  open_url         text,
+  blocked_apps     text[] not null default '{}',
+  blocking_enabled boolean not null default true,
+  focus_started_at timestamptz,
+  focus_until      timestamptz,
+  unlocked_until   timestamptz,
+  changed_by       text not null default 'app' check (changed_by in ('app', 'duck')),
+  updated_at       timestamptz not null default now()
+);
+alter table public.focus_gate enable row level security;
+drop policy if exists "own focus gate" on public.focus_gate;
+create policy "own focus gate" on public.focus_gate for all to authenticated
+  using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
+revoke all on table public.focus_gate from anon;
+grant select, insert, update on table public.focus_gate to authenticated;

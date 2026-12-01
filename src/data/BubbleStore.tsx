@@ -14,7 +14,7 @@ import * as Linking from 'expo-linking';
 import { AppState } from 'react-native';
 import { BubbleState, CoinEvent, DayOfWeek, DuckDevice, DuckHealth, DuckSignal, FocusBlock, FocusSession, FocusSettings, HealthDay, ItemCategory, SyncState } from './types';
 import { CLEAN_SYNC, DEFAULT_DUCK, DEFAULT_SETTINGS, initialState, loadState, resetState, saveState } from './storage';
-import { claimDuck, claimPressedDuck, deleteAccount, findPressedDuck, listenToDuck, pullAll, pullComputerUsage, pullDuck, pushChanges, seedDemoHistory, unpairDuck } from './cloud';
+import { claimDuck, claimPressedDuck, deleteAccount, findPressedDuck, listenToDuck, loadGate, pullAll, pullComputerUsage, pullDuck, pushChanges, saveGate, seedDemoHistory, unlockGate, unpairDuck } from './cloud';
 import { cloudEnabled, supabase } from './supabase';
 import { computeHealthDay, dayKey } from './duckHealth';
 import { busyTimes, loadCalendars, loadContacts, notificationPermission, notifyNow, Permission, planFocusBlocks, scheduleBlockReminders, setUpNotifications } from './device';
@@ -120,6 +120,8 @@ interface BubbleActions {
   logSession(s: Omit<FocusSession, 'id'>): void;
   /** A blocked app was opened (from the phone's blocking layer; Wizard of Oz in the prototype). Lowers health. */
   recordBlockedAppOpen(appId: string): void;
+  /** Block screen · "Open anyway": let blocked apps through for a few minutes (the Shortcut checks focus_gate). */
+  unlockApps(minutes: number): Promise<void>;
   // Physical duck (Supabase duck_devices / duck_signals)
   linkDuck(deviceId: string, code: string): Promise<DuckResult>;
   /** Setup "Looking for your duck…": a duck whose button was just pressed, if any. null = none yet. */
@@ -432,6 +434,10 @@ export function BubbleProvider({ children }: { children: React.ReactNode }) {
         const sig: DuckSignal = { id: uid('sig'), type: 'blocked_app_open', source: 'phone', at: new Date().toISOString(), value: { app: appId } };
         update((s) => ({ ...s, signals: mergeSignals(s.signals ?? [], [sig]) }), { signalId: sig.id });
       },
+      unlockApps: async (minutes) => {
+        const u = stateRef.current.user;
+        if (u?.cloud) await unlockGate(u.id, minutes).catch(() => {});
+      },
       syncContacts: async (ask = true) => {
         const r = await loadContacts(ask);
         if (r.permission === 'granted') update((s) => ({ ...s, phoneContacts: r.contacts }));
@@ -532,6 +538,7 @@ export function BubbleProvider({ children }: { children: React.ReactNode }) {
   // ---- physical duck: realtime signals + device status ----
   const actionsRef = useRef(actions);
   actionsRef.current = actions;
+  const gateSyncRef = useRef<() => Promise<void>>(async () => {});
   const userId = state.user?.cloud ? state.user.id : null;
   const healthSavedFor = useRef<string | null>(null);
 
@@ -542,11 +549,9 @@ export function BubbleProvider({ children }: { children: React.ReactNode }) {
       const fresh = incoming.filter((x) => !known.has(x.id) && x.type !== 'heartbeat');
       if (!fresh.length) return;
       update((s) => ({ ...s, signals: mergeSignals(s.signals ?? [], fresh) }), { health: true });
+      // The duck's button turns focus on/off in Supabase (duck-signal → focus_gate); pick that up right away.
       const press = live && fresh.find((x) => x.type === 'button' && Date.now() - new Date(x.at).getTime() < 2 * 60_000);
-      if (press) {
-        if (stateRef.current.activeSession) actionsRef.current.endSession();
-        else actionsRef.current.startSession(DUCK_BUTTON_MINUTES);
-      }
+      if (press) void gateSyncRef.current();
     },
     [update],
   );
@@ -654,6 +659,59 @@ export function BubbleProvider({ children }: { children: React.ReactNode }) {
       todayDate: new Date(),
     });
   }, [ready, reminderKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ---- app blocking: focus_gate (iPhone Shortcut + Mac tracker read it; the duck's button can change it) ----
+  const [gateReady, setGateReady] = useState(false);
+  const duckChangeSeen = useRef<string | null>(null);
+  gateSyncRef.current = async () => {
+    if (!userId) return;
+    try {
+      const g = await loadGate(userId);
+      if (stateRef.current.gateToken !== g.token) update((s) => ({ ...s, gateToken: g.token }));
+      // The duck's button changed focus (maybe while the app was closed): follow it.
+      if (g.changedBy === 'duck' && duckChangeSeen.current !== g.updatedAt) {
+        duckChangeSeen.current = g.updatedAt;
+        const on = !!g.focusUntil && new Date(g.focusUntil).getTime() > Date.now();
+        const local = stateRef.current.activeSession;
+        if (on && !local) {
+          const start = g.focusStartedAt ?? new Date().toISOString();
+          const planned = Math.max(1, Math.round((new Date(g.focusUntil!).getTime() - new Date(start).getTime()) / 60_000));
+          update((s) => ({ ...s, activeSession: { start, plannedMinutes: planned } }));
+        } else if (!on && local) {
+          actionsRef.current.endSession();
+        }
+      }
+      setGateReady(true);
+    } catch {
+      // offline: try again next minute
+    }
+  };
+  useEffect(() => {
+    if (!ready || !userId) {
+      setGateReady(false);
+      return;
+    }
+    void gateSyncRef.current();
+  }, [ready, userId, tick]);
+  // Push the phone's focus state whenever it changes (after the first read, so a duck press is never overwritten).
+  const sess = state.activeSession;
+  const pausedNow = !!sess?.pausedUntil && new Date(sess.pausedUntil).getTime() > Date.now();
+  const gate = {
+    focusStartedAt: sess && !pausedNow ? sess.start : null,
+    focusUntil: sess && !pausedNow ? new Date(new Date(sess.start).getTime() + sess.plannedMinutes * 60_000).toISOString() : null,
+    blockedApps: state.settings.blockedAppIds,
+    blockingEnabled: state.settings.blockingEnabled,
+    openUrl: Linking.createURL('home/blocked-app'),
+  };
+  const gateKey = JSON.stringify(gate);
+  const gatePushed = useRef<string | null>(null);
+  useEffect(() => {
+    if (!gateReady || !userId || gatePushed.current === gateKey) return;
+    gatePushed.current = gateKey;
+    saveGate(userId, JSON.parse(gateKey)).catch(() => {
+      gatePushed.current = null; // retry on the next change or minute
+    });
+  }, [gateReady, userId, gateKey, tick]);
 
   // ---- health, computed from real sessions + signals ----
   const signals = state.signals ?? [];

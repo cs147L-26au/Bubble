@@ -76,17 +76,23 @@ Each screen shows Bubble's own "Allow …?" dialog first, then the real iOS perm
 - With a calendar connected, today's free gaps (9 AM–6 PM, 45–120 min, after a 10-min buffer) become extra focus blocks,
   re-planned every 30 minutes (`planFocusBlocks`).
 
-## App blocking with an iOS Shortcut
-Apps can't block other apps without Apple's Screen Time entitlement, so blocking is Wizard of Oz. To make it feel real
-on a phone, an iOS Shortcuts automation opens Bubble's "This app is blocked" screen:
-1. Shortcuts app → Automation → **+** → **App** → choose Instagram (and any other blocked apps) → **Is Opened** →
-   **Run Immediately**.
-2. Action: **Open URLs** →
-   `cs147l-26au-bubble://home/blocked-app?app=instagram&source=shortcut` (development build), or in Expo Go
-   `exp://<your laptop IP>:8081/--/home/blocked-app?app=instagram&source=shortcut` (the IP from `npm start`).
-3. During a focus block, opening Instagram jumps to the shield and counts one blocked-app open (the duck loses 3).
-   Outside focus, or for an app that isn't blocked, Bubble says it's free to use.
-Turn the automation on for demos; iOS runs it every time the app opens.
+## Focus sessions block apps on the phone and the Mac (One Sec style)
+A focus session starts from **Start** on Home, a focus block, or **the duck's button** (the `duck-signal` function
+turns focus on for 50 minutes in Supabase `focus_gate`, or off if it was on, so it works even with the app closed).
+While focus is on:
+- **iPhone:** an iOS Shortcuts automation asks the `focus-gate` Edge Function before a distracting app opens, and
+  only during focus does it open Bubble's block screen: a 5-second breath, then **Back to focus** or **Open anyway
+  for 5 min**. Each block counts as a blocked-app open (the duck loses health). Set-up steps and your private link:
+  **Settings → Block apps on this iPhone**.
+  Shortcut: Automation → App → (Instagram, TikTok, …) → Is Opened → Run Immediately → *Get Contents of URL* (your
+  link) → *If* Contents of URL has any value → *Open URLs* (Contents of URL).
+- **Mac:** `npm run track` closes distracting browser tabs and quits distracting apps, with a notification.
+- **Notifications:** a Focus named **Bubble** (Settings → Focus) allows only the people and apps you picked in Bubble.
+  On the Mac, make two Shortcuts, **Bubble Focus On** / **Bubble Focus Off** (action: *Set Focus* → Bubble On/Off);
+  the tracker runs them when focus starts/ends. With **Share Across Devices**, the iPhone follows.
+
+Apple only lets approved apps block other apps directly (Screen Time entitlement); One Sec uses the same Shortcuts
+approach.
 
 ## Duck pairing (real)
 Setup → "Looking for your duck…" → **press the duck's button**. An unpaired duck that sends a `button` signal is
@@ -111,8 +117,8 @@ focus-session quality and the share of active computer time spent on productive 
 Privacy choice: no screenshots or screen recording, and no keystrokes, only app name, site name and idle time.
 
 ## Wizard of Oz (not real in the prototype)
-- **App blocking**: the shield is ours, not iOS Screen Time (Apple only gives that to approved apps); the iOS Shortcut
-  above only redirects. Bubble can't see or close other apps.
+- **App blocking on iPhone**: the shield is ours, not iOS Screen Time (Apple only gives that to approved apps); the
+  Shortcut sends you to Bubble during focus, like One Sec. Bubble can't close other iPhone apps.
 - **Which apps you can block**: a fixed list. iOS doesn't let apps read the phone's installed apps.
 - **Time spent in blocked apps on the phone**: not measured (iOS Screen Time is locked to Apple-approved apps); only
   blocked-app *opens* (from the Shortcut) lower health. Computer time *is* measured, by the Mac tracker above.

@@ -9,6 +9,13 @@
 // minutes per app and site to Supabase (table computer_usage) as your Bubble account.
 // No screenshots or screen recording: app + site + idle is enough to tell work from procrastinating.
 //
+// Focus sessions (Start in the app, a focus block, or the duck's button — all saved in Supabase focus_gate):
+//   • turns on the Mac's "Bubble" Focus by running the Shortcut "Bubble Focus On" (and "Bubble Focus Off" after),
+//     so only the people/apps allowed in that Focus can notify you. With "Share Across Devices" on in
+//     System Settings → Focus, the iPhone follows.
+//   • closes distracting browser tabs and quits distracting apps, with a notification, and logs each one
+//     (it lowers the duck's health, like opening a blocked app on the phone).
+//
 // Run:   npm run track          (needs BUBBLE_EMAIL and BUBBLE_PASSWORD in .env — your Bubble login)
 // Test:  npm run track -- --once  (prints one sample and what it would count, sends nothing)
 //
@@ -24,6 +31,7 @@ const run = promisify(execFile);
 const SAMPLE_MS = 5_000;
 const SAVE_MS = 60_000;
 const IDLE_AFTER_S = 60;
+const GATE_MS = 5_000;
 
 // ---------- settings (.env) ----------
 const env = { ...process.env };
@@ -123,7 +131,7 @@ async function sample() {
   const [app, idle] = await Promise.all([frontApp(), idleSeconds()]);
   const isIdle = idle >= IDLE_AFTER_S;
   const site = isIdle ? '' : await browserSite(app);
-  return { app: isIdle ? '(idle)' : app, site, category: categorize(app, site, isIdle) };
+  return { app: isIdle ? '(idle)' : app, rawApp: app, site, category: categorize(app, site, isIdle) };
 }
 
 // ---------- Supabase (signed in as you, so row-level security keeps it private) ----------
@@ -153,6 +161,87 @@ async function rest(path, init = {}) {
   });
   if (!r.ok) throw new Error(`${r.status} ${await r.text()}`);
   return r.status === 204 || init.method === 'POST' ? null : r.json();
+}
+
+// ---------- focus: Bubble Focus + blocking ----------
+let focusing = false;
+let shortcutsKnown = null; // names of the user's Shortcuts
+const lastBlocked = new Map(); // what → time, so one site isn't logged every 5 seconds
+
+async function hasShortcut(name) {
+  if (!shortcutsKnown) {
+    try {
+      const { stdout } = await run('shortcuts', ['list']);
+      shortcutsKnown = new Set(stdout.split('\n').map((x) => x.trim()));
+    } catch {
+      shortcutsKnown = new Set();
+    }
+  }
+  return shortcutsKnown.has(name);
+}
+
+async function runShortcut(name) {
+  if (!(await hasShortcut(name))) {
+    console.log(`(No Shortcut named "${name}" on this Mac — make one with the "Set Focus" action to switch Bubble Focus.)`);
+    return;
+  }
+  run('shortcuts', ['run', name]).catch((e) => console.error(`Shortcut "${name}" failed:`, e.message));
+}
+
+const notify = (msg) =>
+  run('osascript', ['-e', `display notification ${JSON.stringify(msg)} with title "Bubble"`]).catch(() => {});
+
+async function checkGate() {
+  try {
+    const rows = await rest(`focus_gate?select=focus_until,unlocked_until,blocking_enabled&user_id=eq.${session.userId}`);
+    const g = rows[0];
+    const now = Date.now();
+    const on = !!g && g.blocking_enabled && !!g.focus_until && Date.parse(g.focus_until) > now && !(g.unlocked_until && Date.parse(g.unlocked_until) > now);
+    if (on !== focusing) {
+      focusing = on;
+      console.log(new Date().toLocaleTimeString(), on ? '🔒 Focus ON — blocking distracting apps and sites' : '🔓 Focus OFF');
+      notify(on ? 'Focus on. Distracting apps and sites are blocked.' : 'Focus session over. Nice work!');
+      runShortcut(on ? 'Bubble Focus On' : 'Bubble Focus Off');
+    }
+  } catch (e) {
+    // offline: keep the last state
+  }
+}
+
+async function block(s, rawApp) {
+  const what = s.site || rawApp;
+  try {
+    if (s.site) {
+      const kind = BROWSERS[rawApp];
+      const script =
+        kind === 'safari'
+          ? 'tell application "Safari" to close current tab of front window'
+          : `tell application "${rawApp}" to close active tab of front window`;
+      await run('osascript', ['-e', script], { timeout: 3000 });
+    } else {
+      await run('osascript', ['-e', `quit app ${JSON.stringify(rawApp)}`], { timeout: 3000 });
+    }
+  } catch (e) {
+    console.error(`Could not close ${what}:`, e.message);
+  }
+  const last = lastBlocked.get(what) ?? 0;
+  if (Date.now() - last > 60_000) {
+    lastBlocked.set(what, Date.now());
+    notify(`${what} is blocked while you focus.`);
+    console.log(new Date().toLocaleTimeString(), `⛔ blocked ${what}`);
+    rest('duck_signals', {
+      method: 'POST',
+      headers: { Prefer: 'return=minimal' },
+      body: JSON.stringify({
+        client_id: `mac-${Date.now()}`,
+        user_id: session.userId,
+        source: 'phone',
+        type: 'blocked_app_open',
+        value: { app: what, device: 'mac' },
+        occurred_at: new Date().toISOString(),
+      }),
+    }).catch(() => {});
+  }
 }
 
 // ---------- counting ----------
@@ -236,6 +325,8 @@ try {
 }
 console.log(`Bubble Mac tracker on for ${env.BUBBLE_EMAIL}. Today so far: ${summary()}`);
 console.log('Leave this running. Ctrl+C to stop.');
+await checkGate();
+setInterval(checkGate, GATE_MS);
 
 let last = Date.now();
 let lastLine = '';
@@ -246,6 +337,7 @@ setInterval(async () => {
   try {
     const s = await sample();
     count(s, seconds);
+    if (focusing && s.category === 'distracting') await block(s, s.rawApp);
     const line = `${s.category.padEnd(11)} ${s.app}${s.site ? ' — ' + s.site : ''}`;
     if (line !== lastLine) console.log(new Date().toLocaleTimeString(), line);
     lastLine = line;
