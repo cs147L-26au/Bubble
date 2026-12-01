@@ -1,0 +1,173 @@
+// duck_logic.h - the duck's decisions that don't need hardware:
+// reading a typed health number, mood bands, LED color, and screen text.
+//
+// Header-only and plain C/C++ (no Arduino headers) so it compiles both in the
+// ESP32 sketch and on a laptop for the unit test in hardware/test/.
+#ifndef DUCK_LOGIC_H
+#define DUCK_LOGIC_H
+
+#include <stdint.h>
+#include <string.h>
+#include <ctype.h>
+#include <stdio.h>
+
+enum class Mood { Healthy, Okay, Sick, Unknown };
+enum class DuckState { Booting, Connecting, WifiFailed, BadSecret, Unpaired, Pairing, Paired, UsbTest };
+
+struct Rgb { uint8_t r, g, b; };
+
+struct DuckStatus {
+  DuckState state;
+  int score;         // health 0-100; -1 = none yet
+  Mood mood;
+  bool offline;      // Wi-Fi lost after being paired
+  const char* ssid;  // Wi-Fi network name, shown while connecting / on failure
+};
+
+struct ScreenText {
+  const char* line1;  // small top line (<= 21 chars)
+  char big[4];        // big number at text size 4: "82", "--", or ""
+  const char* line3;  // small bottom line (<= 21 chars)
+};
+
+// ---- Typed health number (Serial / USB test mode) ----
+
+inline bool duckIsTrimChar(char c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n'; }
+
+// Accepts "42", "42\r", "  7 \n": trims spaces/tabs/\r/\n, then 1-3 digits, value 0-100.
+inline bool parseHealthLine(const char* line, int* out) {
+  if (line == nullptr) return false;
+  const char* start = line;
+  while (*start != '\0' && duckIsTrimChar(*start)) ++start;
+  const char* end = start + strlen(start);
+  while (end > start && duckIsTrimChar(end[-1])) --end;
+
+  const size_t len = (size_t)(end - start);
+  if (len < 1 || len > 3) return false;
+
+  int value = 0;
+  for (const char* p = start; p < end; ++p) {
+    if (!isdigit((unsigned char)*p)) return false;
+    value = value * 10 + (*p - '0');
+  }
+  if (value > 100) return false;
+  if (out != nullptr) *out = value;
+  return true;
+}
+
+// ---- Mood ----
+
+// The app's bands: >= 75 healthy, >= 50 okay, else sick. Negative = no score.
+inline Mood moodForScore(int score) {
+  if (score < 0) return Mood::Unknown;
+  if (score >= 75) return Mood::Healthy;
+  if (score >= 50) return Mood::Okay;
+  return Mood::Sick;
+}
+
+// The server's mood string.
+inline Mood moodFromName(const char* name) {
+  if (name == nullptr) return Mood::Unknown;
+  if (strcmp(name, "healthy") == 0) return Mood::Healthy;
+  if (strcmp(name, "okay") == 0) return Mood::Okay;
+  if (strcmp(name, "sick") == 0) return Mood::Sick;
+  return Mood::Unknown;
+}
+
+inline const char* moodWord(Mood m) {
+  switch (m) {
+    case Mood::Healthy: return "healthy";
+    case Mood::Okay: return "okay";
+    case Mood::Sick: return "sick";
+    case Mood::Unknown: return "no health yet";
+  }
+  return "no health yet";
+}
+
+// ---- LED color ----
+
+inline Rgb moodColor(Mood m) {
+  switch (m) {
+    case Mood::Healthy: return Rgb{0, 180, 0};
+    case Mood::Okay: return Rgb{200, 140, 0};
+    case Mood::Sick: return Rgb{220, 0, 0};
+    case Mood::Unknown: return Rgb{40, 40, 40};
+  }
+  return Rgb{40, 40, 40};
+}
+
+// Steady color for a state; the sketch handles blinking while Pairing.
+inline Rgb colorFor(const DuckStatus& s) {
+  switch (s.state) {
+    case DuckState::Booting:
+    case DuckState::Connecting: return Rgb{0, 0, 30};
+    case DuckState::WifiFailed:
+    case DuckState::BadSecret: return Rgb{120, 0, 120};
+    case DuckState::Unpaired:
+    case DuckState::Pairing: return Rgb{0, 0, 120};
+    case DuckState::Paired:
+    case DuckState::UsbTest: return moodColor(s.mood);
+  }
+  return Rgb{40, 40, 40};
+}
+
+// Common-anode LEDs light when the pin is LOW, so each channel is inverted.
+inline Rgb toPinLevels(Rgb c, bool commonAnode) {
+  if (!commonAnode) return c;
+  return Rgb{(uint8_t)(255 - c.r), (uint8_t)(255 - c.g), (uint8_t)(255 - c.b)};
+}
+
+// ---- OLED text ----
+
+inline void duckFillBig(ScreenText& t, int score) {
+  if (score < 0) {
+    snprintf(t.big, sizeof t.big, "--");
+    return;
+  }
+  if (score > 100) score = 100;
+  snprintf(t.big, sizeof t.big, "%d", score);
+}
+
+inline ScreenText screenFor(const DuckStatus& s) {
+  ScreenText t = {"", "", ""};
+  const char* ssid = (s.ssid != nullptr) ? s.ssid : "";
+  switch (s.state) {
+    case DuckState::Booting:
+      t.line1 = "Bubble";
+      t.line3 = "starting...";
+      break;
+    case DuckState::Connecting:
+      t.line1 = "Connecting to Wi-Fi";
+      t.line3 = ssid;
+      break;
+    case DuckState::WifiFailed:
+      t.line1 = "Can't join Wi-Fi";
+      t.line3 = ssid;
+      break;
+    case DuckState::BadSecret:
+      t.line1 = "Duck ID/code wrong";
+      t.line3 = "check secrets.h";
+      break;
+    case DuckState::Unpaired:
+      t.line1 = "Not paired";
+      t.line3 = "Press BOOT to pair";
+      break;
+    case DuckState::Pairing:
+      t.line1 = "Pairing...";
+      t.line3 = "Finish in the app";
+      break;
+    case DuckState::Paired:
+      t.line1 = s.offline ? "offline" : "Bubble";
+      duckFillBig(t, s.score);
+      t.line3 = moodWord(s.mood);
+      break;
+    case DuckState::UsbTest:
+      t.line1 = "USB test";
+      duckFillBig(t, s.score);
+      t.line3 = moodWord(s.mood);
+      break;
+  }
+  return t;
+}
+
+#endif  // DUCK_LOGIC_H
