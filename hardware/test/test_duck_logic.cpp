@@ -57,6 +57,17 @@ int main() {
   assert(is(screenFor(st(DuckState::BadSecret)), "Duck ID/code wrong", "", "check secrets.h"));
   assert(is(screenFor(st(DuckState::Booting)), "Bubble", "", "starting..."));
 
+  // The OLED font is plain ASCII: curly quotes become ', other non-ASCII becomes ?, long text is cut to 21.
+  char buf[22];
+  toScreenAscii(buf, "Aditi\xE2\x80\x99s iPhone", 21);
+  assert(!strcmp(buf, "Aditi's iPhone"));
+  toScreenAscii(buf, "caf\xC3\xA9 \xF0\x9F\xA6\x86", 21);
+  assert(!strcmp(buf, "caf? ?"));
+  toScreenAscii(buf, "abcdefghijklmnopqrstuvwxyz", 21);
+  assert(!strcmp(buf, "abcdefghijklmnopqrstu"));
+  toScreenAscii(buf, nullptr, 21);
+  assert(!strcmp(buf, ""));
+
   printf("all duck logic tests passed\n");
   return 0;
 }

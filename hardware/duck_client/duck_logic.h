@@ -147,6 +147,23 @@ inline Rgb toPinLevels(Rgb c, bool commonAnode) {
 
 // ---- OLED text ----
 
+// Copies UTF-8 text for the OLED's plain-ASCII font: curly single quotes (U+2018/U+2019, as in an iPhone's
+// "Aditi’s iPhone") become ', any other non-ASCII character becomes ?, and at most maxChars are kept.
+// dst must hold maxChars + 1 bytes.
+inline void toScreenAscii(char* dst, const char* src, size_t maxChars) {
+  size_t n = 0;
+  const unsigned char* p = (const unsigned char*)(src != nullptr ? src : "");
+  while (*p != '\0' && n < maxChars) {
+    if (*p < 0x80) { dst[n++] = (char)*p++; continue; }
+    if (*p < 0xC0) { ++p; continue; }  // stray continuation byte
+    size_t len = (*p >= 0xF0) ? 4 : (*p >= 0xE0) ? 3 : 2;
+    bool quote = len == 3 && p[0] == 0xE2 && p[1] == 0x80 && (p[2] == 0x98 || p[2] == 0x99);
+    dst[n++] = quote ? '\'' : '?';
+    for (size_t i = 0; i < len && *p != '\0'; i++) ++p;
+  }
+  dst[n] = '\0';
+}
+
 inline void duckFillBig(ScreenText& t, int score) {
   if (score < 0) {
     snprintf(t.big, sizeof t.big, "--");

@@ -97,6 +97,12 @@ that the server answers with `"pairing": true`, the duck checks in every 5 s, so
 number within seconds of tapping "Pair This Duck". If the screen isn't found at startup, the duck says so on
 Serial and keeps running (LED, Wi-Fi, button).
 
+## Added during bring-up
+- Startup light test: red, green, blue for 0.5 s each, so a wiring fault shows at every restart.
+- `rgb R G B` over USB holds any LED color for 30 s (screen shows the numbers) to tune colors to a real LED.
+  "Okay" yellow is (255, 35, 0) on Aditi's LED: its green is much stronger than its red at 3.3 V.
+- Screen text is converted to plain ASCII (iPhone hotspot names use a curly apostrophe).
+
 ## Switches (top of the sketch)
 `USE_WIFI`, `USE_SCREEN`, `USE_RGB`, `USE_BUTTON`, `USE_PHONE_SENSOR` (off), `COMMON_ANODE`.
 Turning one off removes that part's code path without touching the others.

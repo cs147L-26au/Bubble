@@ -16,7 +16,7 @@
 - Switches, each `#ifndef`-guarded so a compile flag can override: `USE_WIFI 1`, `USE_SCREEN 1`, `USE_RGB 1`, `USE_BUTTON 1`, `USE_PHONE_SENSOR 0`, `COMMON_ANODE 0`.
 - Server contract unchanged: `POST {SUPABASE_URL}/functions/v1/duck-signal`, body `{device_id, secret, firmware, signals:[{type, age_s, id}]}`; replies `{ok, paired, pairing?, stored, duck:{mood,score}|null}`, 401 = wrong ID/secret.
 - Mood bands (the app's): score ≥ 75 healthy, ≥ 50 okay, else sick. Color follows the server's `mood` string when present.
-- LED colors (0–255): healthy (0,180,0) · okay (200,140,0) · sick (220,0,0) · paired/unknown (40,40,40) · unpaired & pairing (0,0,120) · booting & connecting (0,0,30) · Wi-Fi failed & bad secret (120,0,120). Pairing blinks every 500 ms.
+- LED colors (0–255): healthy (0,180,0) · okay (255,35,0) — tuned on the real LED, whose green is much stronger than red · sick (220,0,0) · paired/unknown (40,40,40) · unpaired & pairing (0,0,120) · booting & connecting (0,0,30) · Wi-Fi failed & bad secret (120,0,120). Pairing blinks every 500 ms.
 - Timing: heartbeat 60 000 ms; after a press answered `pairing:true`, check in every 5 000 ms for 120 000 ms; Wi-Fi gives up (shows failure, keeps retrying) after 20 000 ms.
 - Serial: 115200 baud; a line `"<0-100>"` (with or without `\r`/`\n`) shows that number — same protocol as Sofia's `scripts/duck-usb.mjs`.
 - OLED text: ASCII only (default GFX font), small lines ≤ 21 characters; big number at text size 4.

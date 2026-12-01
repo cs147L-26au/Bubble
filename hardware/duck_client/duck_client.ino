@@ -130,8 +130,6 @@ uint8_t findScreen() {
   return 0;
 }
 
-void copy21(char* dst, const char* src) { strncpy(dst, src, 21); dst[21] = '\0'; }
-
 void printCentered(const char* text, int y, uint8_t size) {
   display.setTextSize(size);
   int w = (int)strlen(text) * 6 * size;
@@ -142,8 +140,8 @@ void printCentered(const char* text, int y, uint8_t size) {
 void drawScreen(const ScreenText& t) {
   if (!screenOk) return;
   char l1[22], l3[22];
-  copy21(l1, t.line1);
-  copy21(l3, t.line3);
+  toScreenAscii(l1, t.line1, 21);   // plain-ASCII font; long text cut to fit
+  toScreenAscii(l3, t.line3, 21);
   if (!strcmp(l1, shown1) && !strcmp(t.big, shownBig) && !strcmp(l3, shown3)) return;   // unchanged
   strcpy(shown1, l1); strcpy(shownBig, t.big); strcpy(shown3, l3);
   display.clearDisplay();
