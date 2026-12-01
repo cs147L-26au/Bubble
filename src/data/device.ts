@@ -13,24 +13,45 @@
 // On the web build or a simulator without these modules, each call falls back to the sample data
 // (sampleData.ts) so the walkthrough still works.
 
-import * as CalendarApi from 'expo-calendar/legacy';
-import * as ContactsApi from 'expo-contacts/legacy';
-import * as Notifications from 'expo-notifications';
-import { Platform } from 'react-native';
-import { formatMinute } from './format';
-import { CALENDARS, CONTACTS } from './sampleData';
-import { Contact, DayOfWeek, FocusBlock } from './types';
+let CalendarApi: typeof import("expo-calendar/legacy");
+let ContactsApi: typeof import("expo-contacts/legacy");
+let Notifications: typeof import("expo-notifications");
 
-export type Permission = 'granted' | 'denied' | 'undetermined';
+try {
+  CalendarApi = require("expo-calendar/legacy");
+} catch {
+  console.log("Calendar module unavailable");
+}
 
-const native = Platform.OS === 'ios' || Platform.OS === 'android';
+try {
+  ContactsApi = require("expo-contacts/legacy");
+} catch {
+  console.log("Contacts module unavailable");
+}
+
+try {
+  Notifications = require("expo-notifications");
+} catch {
+  console.log("Notifications module unavailable");
+}
+import { Platform } from "react-native";
+import { formatMinute } from "./format";
+import { CALENDARS, CONTACTS } from "./sampleData";
+import { Contact, DayOfWeek, FocusBlock } from "./types";
+
+export type Permission = "granted" | "denied" | "undetermined";
+
+// const native = Platform.OS === "ios" || Platform.OS === "android";
+const native = false;
 /** False on the web build: no contacts, calendars or notifications there (sample data instead). */
 export const onPhone = native;
 
-function status(s: { status?: string; granted?: boolean } | undefined): Permission {
-  if (!s) return 'undetermined';
-  if (s.granted || s.status === 'granted') return 'granted';
-  return s.status === 'denied' ? 'denied' : 'undetermined';
+function status(
+  s: { status?: string; granted?: boolean } | undefined,
+): Permission {
+  if (!s) return "undetermined";
+  if (s.granted || s.status === "granted") return "granted";
+  return s.status === "denied" ? "denied" : "undetermined";
 }
 
 /* ---------------------------------- contacts ---------------------------------- */
@@ -43,22 +64,31 @@ export interface ContactsResult {
 
 /** Ask for contacts (shows the iOS sheet the first time) and read names, A–Z. */
 export async function loadContacts(ask = true): Promise<ContactsResult> {
-  if (!native) return { permission: 'granted', contacts: CONTACTS, sample: true };
+  if (!native)
+    return { permission: "granted", contacts: CONTACTS, sample: true };
   try {
-    const perm = ask ? await ContactsApi.requestPermissionsAsync() : await ContactsApi.getPermissionsAsync();
+    const perm = ask
+      ? await ContactsApi.requestPermissionsAsync()
+      : await ContactsApi.getPermissionsAsync();
     const permission = status(perm);
-    if (permission !== 'granted') return { permission, contacts: [], sample: false };
+    if (permission !== "granted")
+      return { permission, contacts: [], sample: false };
     const { data } = await ContactsApi.getContactsAsync({
       fields: [ContactsApi.Fields.FirstName, ContactsApi.Fields.LastName],
       sort: ContactsApi.SortTypes.FirstName,
     });
     const contacts = data
-      .map((c) => ({ id: c.id ?? '', name: (c.name || [c.firstName, c.lastName].filter(Boolean).join(' ')).trim() }))
+      .map((c) => ({
+        id: c.id ?? "",
+        name: (
+          c.name || [c.firstName, c.lastName].filter(Boolean).join(" ")
+        ).trim(),
+      }))
       .filter((c) => c.id && c.name)
       .sort((a, b) => a.name.localeCompare(b.name));
     return { permission, contacts, sample: false };
   } catch {
-    return { permission: 'granted', contacts: CONTACTS, sample: true };
+    return { permission: "granted", contacts: CONTACTS, sample: true };
   }
 }
 
@@ -85,27 +115,46 @@ export interface Busy {
 
 /** Ask for calendar access (iOS sheet the first time) and list the phone's event calendars. */
 export async function loadCalendars(ask = true): Promise<CalendarsResult> {
-  if (!native) return { permission: 'granted', calendars: CALENDARS, sample: true };
+  if (!native)
+    return { permission: "granted", calendars: CALENDARS, sample: true };
   try {
-    const perm = ask ? await CalendarApi.requestCalendarPermissionsAsync() : await CalendarApi.getCalendarPermissionsAsync();
+    const perm = ask
+      ? await CalendarApi.requestCalendarPermissionsAsync()
+      : await CalendarApi.getCalendarPermissionsAsync();
     const permission = status(perm);
-    if (permission !== 'granted') return { permission, calendars: [], sample: false };
-    const list = await CalendarApi.getCalendarsAsync(CalendarApi.EntityTypes.EVENT);
+    if (permission !== "granted")
+      return { permission, calendars: [], sample: false };
+    const list = await CalendarApi.getCalendarsAsync(
+      CalendarApi.EntityTypes.EVENT,
+    );
     const calendars = list
-      .map((c) => ({ id: c.id, name: c.title, color: c.color, account: c.source?.name }))
-      .sort((a, b) => (a.account ?? '').localeCompare(b.account ?? '') || a.name.localeCompare(b.name));
+      .map((c) => ({
+        id: c.id,
+        name: c.title,
+        color: c.color,
+        account: c.source?.name,
+      }))
+      .sort(
+        (a, b) =>
+          (a.account ?? "").localeCompare(b.account ?? "") ||
+          a.name.localeCompare(b.name),
+      );
     return { permission, calendars, sample: false };
   } catch {
-    return { permission: 'granted', calendars: CALENDARS, sample: true };
+    return { permission: "granted", calendars: CALENDARS, sample: true };
   }
 }
 
 /** Busy times between `from` and `to` in the chosen calendars. All-day events are skipped (they rarely mean "busy"). */
-export async function busyTimes(calendarIds: string[], from: Date, to: Date): Promise<Busy[] | null> {
+export async function busyTimes(
+  calendarIds: string[],
+  from: Date,
+  to: Date,
+): Promise<Busy[] | null> {
   if (!native || calendarIds.length === 0) return null;
   try {
     const perm = await CalendarApi.getCalendarPermissionsAsync();
-    if (status(perm) !== 'granted') return null;
+    if (status(perm) !== "granted") return null;
     const events = await CalendarApi.getEventsAsync(calendarIds, from, to);
     return events
       .filter((e) => !e.allDay)
@@ -131,12 +180,12 @@ export function sampleBusy(day: Date): Busy[] {
 }
 
 export interface PlanOptions {
-  dayStart?: number;   // minutes after midnight the workday starts (default 9:00)
-  dayEnd?: number;     // ends (default 18:00)
-  minBlock?: number;   // shortest focus block worth suggesting (default 45 min)
-  maxBlock?: number;   // longest block (default 120 min)
-  maxBlocks?: number;  // how many to suggest per day (default 2)
-  buffer?: number;     // minutes left free after an event (default 10)
+  dayStart?: number; // minutes after midnight the workday starts (default 9:00)
+  dayEnd?: number; // ends (default 18:00)
+  minBlock?: number; // shortest focus block worth suggesting (default 45 min)
+  maxBlock?: number; // longest block (default 120 min)
+  maxBlocks?: number; // how many to suggest per day (default 2)
+  buffer?: number; // minutes left free after an event (default 10)
 }
 
 /**
@@ -144,13 +193,31 @@ export interface PlanOptions {
  * longest ones into focus blocks. Returned blocks use `days: [that weekday]` so they plug into the
  * same code as hand-made blocks; their ids start with "cal-".
  */
-export function planFocusBlocks(day: Date, busy: Busy[], opts: PlanOptions = {}): FocusBlock[] {
-  const { dayStart = 9 * 60, dayEnd = 18 * 60, minBlock = 45, maxBlock = 120, maxBlocks = 2, buffer = 10 } = opts;
+export function planFocusBlocks(
+  day: Date,
+  busy: Busy[],
+  opts: PlanOptions = {},
+): FocusBlock[] {
+  const {
+    dayStart = 9 * 60,
+    dayEnd = 18 * 60,
+    minBlock = 45,
+    maxBlock = 120,
+    maxBlocks = 2,
+    buffer = 10,
+  } = opts;
   const dayOf = new Date(day);
   dayOf.setHours(0, 0, 0, 0);
-  const minuteOf = (d: Date) => Math.round((d.getTime() - dayOf.getTime()) / 60_000);
+  const minuteOf = (d: Date) =>
+    Math.round((d.getTime() - dayOf.getTime()) / 60_000);
   const taken = busy
-    .map((b) => [Math.max(dayStart, minuteOf(b.start)), Math.min(dayEnd, minuteOf(b.end) + buffer)] as const)
+    .map(
+      (b) =>
+        [
+          Math.max(dayStart, minuteOf(b.start)),
+          Math.min(dayEnd, minuteOf(b.end) + buffer),
+        ] as const,
+    )
     .filter(([s, e]) => e > dayStart && s < dayEnd && e > s)
     .sort((a, b) => a[0] - b[0]);
 
@@ -170,14 +237,20 @@ export function planFocusBlocks(day: Date, busy: Busy[], opts: PlanOptions = {})
     .map(([s, e]) => {
       const start = Math.ceil(s / 15) * 15; // start on a quarter hour
       const end = Math.min(e, start + maxBlock);
-      return { id: `cal-${weekday}-${start}`, days: [weekday], startMinute: start, endMinute: end };
+      return {
+        id: `cal-${weekday}-${start}`,
+        days: [weekday],
+        startMinute: start,
+        endMinute: end,
+      };
     })
     .filter((b) => b.endMinute - b.startMinute >= minBlock)
     .sort((a, b) => a.startMinute - b.startMinute);
 }
 
 /** "10:30 AM – 12:00 PM" */
-export const blockLabel = (b: FocusBlock) => `${formatMinute(b.startMinute)} – ${formatMinute(b.endMinute)}`;
+export const blockLabel = (b: FocusBlock) =>
+  `${formatMinute(b.startMinute)} – ${formatMinute(b.endMinute)}`;
 
 /* -------------------------------- notifications -------------------------------- */
 
@@ -189,7 +262,12 @@ export function setUpNotifications() {
   handlerSet = true;
   try {
     Notifications.setNotificationHandler({
-      handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: false }),
+      handleNotification: async () => ({
+        shouldShowBanner: true,
+        shouldShowList: true,
+        shouldPlaySound: false,
+        shouldSetBadge: false,
+      }),
     });
   } catch {
     // module missing (old dev build): notifications stay off
@@ -197,21 +275,23 @@ export function setUpNotifications() {
 }
 
 export async function notificationPermission(ask = false): Promise<Permission> {
-  if (!native) return 'undetermined';
+  if (!native) return "undetermined";
   try {
-    const perm = ask ? await Notifications.requestPermissionsAsync() : await Notifications.getPermissionsAsync();
+    const perm = ask
+      ? await Notifications.requestPermissionsAsync()
+      : await Notifications.getPermissionsAsync();
     return status(perm);
   } catch {
-    return 'undetermined';
+    return "undetermined";
   }
 }
 
 export interface ReminderPlan {
   duckName: string;
-  blocks: FocusBlock[];        // weekly blocks (hand-made)
-  todayBlocks: FocusBlock[];   // one-off blocks for today/tomorrow (from the calendar)
-  todayDate: Date;             // the day `todayBlocks` belong to
-  minutesBefore?: number;      // default 10 ("A reminder 10 minutes before blocking starts")
+  blocks: FocusBlock[]; // weekly blocks (hand-made)
+  todayBlocks: FocusBlock[]; // one-off blocks for today/tomorrow (from the calendar)
+  todayDate: Date; // the day `todayBlocks` belong to
+  minutesBefore?: number; // default 10 ("A reminder 10 minutes before blocking starts")
 }
 
 /**
@@ -219,11 +299,13 @@ export interface ReminderPlan {
  * Weekly blocks repeat every week; calendar blocks are scheduled once for their day.
  * Returns how many were scheduled (0 if notifications are off).
  */
-export async function scheduleBlockReminders(plan: ReminderPlan): Promise<number> {
+export async function scheduleBlockReminders(
+  plan: ReminderPlan,
+): Promise<number> {
   if (!native) return 0;
   try {
     await Notifications.cancelAllScheduledNotificationsAsync();
-    if ((await notificationPermission()) !== 'granted') return 0;
+    if ((await notificationPermission()) !== "granted") return 0;
     const before = plan.minutesBefore ?? 10;
     let n = 0;
     for (const b of plan.blocks) {
@@ -231,8 +313,16 @@ export async function scheduleBlockReminders(plan: ReminderPlan): Promise<number
         const m = (b.startMinute - before + 1440) % 1440;
         const dayShift = b.startMinute - before < 0 ? -1 : 0;
         await Notifications.scheduleNotificationAsync({
-          content: { title: `Focus starts at ${formatMinute(b.startMinute)}`, body: `${plan.duckName} is getting ready. Your blocked apps lock in ${before} minutes.` },
-          trigger: { type: Notifications.SchedulableTriggerInputTypes.WEEKLY, weekday: ((day + dayShift + 7) % 7) + 1, hour: Math.floor(m / 60), minute: m % 60 },
+          content: {
+            title: `Focus starts at ${formatMinute(b.startMinute)}`,
+            body: `${plan.duckName} is getting ready. Your blocked apps lock in ${before} minutes.`,
+          },
+          trigger: {
+            type: Notifications.SchedulableTriggerInputTypes.WEEKLY,
+            weekday: ((day + dayShift + 7) % 7) + 1,
+            hour: Math.floor(m / 60),
+            minute: m % 60,
+          },
         });
         n++;
       }
@@ -242,8 +332,14 @@ export async function scheduleBlockReminders(plan: ReminderPlan): Promise<number
       at.setHours(0, b.startMinute - before, 0, 0);
       if (at.getTime() <= Date.now()) continue;
       await Notifications.scheduleNotificationAsync({
-        content: { title: `Focus time at ${formatMinute(b.startMinute)}`, body: `Your calendar is free until ${formatMinute(b.endMinute)}. ${plan.duckName} saved it for focus.` },
-        trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: at },
+        content: {
+          title: `Focus time at ${formatMinute(b.startMinute)}`,
+          body: `Your calendar is free until ${formatMinute(b.endMinute)}. ${plan.duckName} saved it for focus.`,
+        },
+        trigger: {
+          type: Notifications.SchedulableTriggerInputTypes.DATE,
+          date: at,
+        },
       });
       n++;
     }
@@ -257,8 +353,11 @@ export async function scheduleBlockReminders(plan: ReminderPlan): Promise<number
 export async function notifyNow(title: string, body: string): Promise<void> {
   if (!native) return;
   try {
-    if ((await notificationPermission()) !== 'granted') return;
-    await Notifications.scheduleNotificationAsync({ content: { title, body }, trigger: null });
+    if ((await notificationPermission()) !== "granted") return;
+    await Notifications.scheduleNotificationAsync({
+      content: { title, body },
+      trigger: null,
+    });
   } catch {
     // ignore
   }
