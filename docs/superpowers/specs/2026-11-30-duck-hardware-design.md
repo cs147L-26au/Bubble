@@ -81,6 +81,7 @@ confirms it, and pin numbers in code can be swapped if colors come out wrong.
 | Paired, no health saved yet (`duck: null`) | dim white | "--" + "no health yet" |
 | Can't join Wi-Fi after 20 s (keeps retrying) | purple | "Can't join Wi-Fi" + network name |
 | Server says wrong ID/code (HTTP 401) | purple | "Duck ID/code wrong" + "check secrets.h" |
+| Wi-Fi joined but check-ins fail (no data, wrong URL, server error), not paired | purple | "Can't reach Bubble" + "check hotspot data" |
 | Number typed over USB | mood color for that number | "USB test" + number + mood word |
 
 Sketch of the paired screen (128×64):
@@ -110,7 +111,7 @@ Turning one off removes that part's code path without touching the others.
 ## USB mode / test mode
 Whatever the Wi-Fi setting, typing a number 0–100 in the Serial Monitor (115200 baud) shows it on the LED and
 screen. That is (1) the first wiring test, before Wi-Fi or the backend are involved, and (2) compatible with
-Sofia's `scripts/duck-usb.mjs`, which sends `"<health>\n"` over the same port — a demo fallback if Wi-Fi fails.
+Sofia's `scripts/duck-usb.mjs` (on `sofia/physical-duck`), which sends `"<health>\n"` over the same port — a demo fallback if Wi-Fi fails.
 
 ## Testing ladder
 1. Upload a blank sketch (board + cable + driver work).

@@ -18,7 +18,7 @@
 - Mood bands (the app's): score ≥ 75 healthy, ≥ 50 okay, else sick. Color follows the server's `mood` string when present.
 - LED colors (0–255): healthy (0,180,0) · okay (255,35,0) — tuned on the real LED, whose green is much stronger than red · sick (220,0,0) · paired/unknown (40,40,40) · unpaired & pairing (0,0,120) · booting & connecting (0,0,30) · Wi-Fi failed & bad secret (120,0,120). Pairing blinks every 500 ms.
 - Timing: heartbeat 60 000 ms; after a press answered `pairing:true`, check in every 5 000 ms for 120 000 ms; Wi-Fi gives up (shows failure, keeps retrying) after 20 000 ms.
-- Serial: 115200 baud; a line `"<0-100>"` (with or without `\r`/`\n`) shows that number — same protocol as Sofia's `scripts/duck-usb.mjs`.
+- Serial: 115200 baud; a line `"<0-100>"` (with or without `\r`/`\n`) shows that number — same protocol as Sofia's `scripts/duck-usb.mjs` (on `sofia/physical-duck`).
 - OLED text: ASCII only (default GFX font), small lines ≤ 21 characters; big number at text size 4.
 - Secrets only in git-ignored files: `.env`, `hardware/duck_client/secrets.h`. `FIRMWARE = "0.2.0"`.
 
@@ -108,7 +108,7 @@ assert(moodFromName("sick") == Mood::Sick && moodFromName("weird") == Mood::Unkn
 auto st = [](DuckState s, int score = -1, Mood m = Mood::Unknown, bool off = false) { return DuckStatus{s, score, m, off, "Pixel"}; };
 auto eq = [](Rgb a, Rgb b) { return a.r == b.r && a.g == b.g && a.b == b.b; };
 assert(eq(colorFor(st(DuckState::Paired, 82, Mood::Healthy)), {0,180,0}));
-assert(eq(colorFor(st(DuckState::Paired, 60, Mood::Okay)), {200,140,0}));
+assert(eq(colorFor(st(DuckState::Paired, 60, Mood::Okay)), {255,35,0}));   // tuned on the real LED during bring-up
 assert(eq(colorFor(st(DuckState::Paired, 20, Mood::Sick)), {220,0,0}));
 assert(eq(colorFor(st(DuckState::Paired)), {40,40,40}));                 // paired, no health yet
 assert(eq(colorFor(st(DuckState::UsbTest, 90, Mood::Healthy)), {0,180,0}));

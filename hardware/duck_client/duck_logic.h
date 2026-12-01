@@ -12,7 +12,10 @@
 #include <stdio.h>
 
 enum class Mood { Healthy, Okay, Sick, Unknown };
-enum class DuckState { Booting, Connecting, WifiFailed, BadSecret, Unpaired, Pairing, Paired, UsbTest };
+enum class DuckState { Booting, Connecting, WifiFailed, BadSecret, NoServer, Unpaired, Pairing, Paired, UsbTest };
+
+const unsigned long DUCK_HEARTBEAT_MS = 60000;     // normal check-in
+const unsigned long DUCK_PAIRING_POLL_MS = 5000;   // check-in while the app is looking for the duck
 
 struct Rgb { uint8_t r, g, b; };
 
@@ -112,6 +115,31 @@ inline const char* moodWord(Mood m) {
   return "no health yet";
 }
 
+// ---- Talking to the server ----
+
+// State after a check-in reply. code: HTTP status, or <= 0 when the request failed (or the reply wasn't JSON).
+// paired / pairing: the reply's fields. windowOpen: the 2-minute "findable" window from a press is still open.
+inline DuckState stateAfterReply(DuckState cur, int code, bool paired, bool pairing, bool windowOpen) {
+  if (code == 401) return DuckState::BadSecret;
+  if (code == 200) {
+    if (paired) return DuckState::Paired;
+    if (pairing || windowOpen) return DuckState::Pairing;
+    return DuckState::Unpaired;
+  }
+  // Failed: Wi-Fi may be up but the server unreachable (hotspot without data, wrong URL, server error).
+  if (cur == DuckState::Paired || cur == DuckState::UsbTest) return cur;   // keeps its number ("offline")
+  if (cur == DuckState::Pairing && windowOpen) return cur;
+  return DuckState::NoServer;
+}
+
+// Whether to check in now. pairingUntil: end of the findable window (0 = none). fresh: a new signal is waiting.
+inline bool checkInDue(unsigned long now, unsigned long lastSend, unsigned long pairingUntil, bool fresh) {
+  if (now - lastSend < 1000) return false;                     // at most once a second
+  if (fresh) return true;                                       // a press goes out right away
+  if (pairingUntil != 0 && now >= pairingUntil) return true;   // window just ended: confirm now
+  return now - lastSend >= (pairingUntil != 0 ? DUCK_PAIRING_POLL_MS : DUCK_HEARTBEAT_MS);
+}
+
 // ---- LED color ----
 
 inline Rgb moodColor(Mood m) {
@@ -130,7 +158,8 @@ inline Rgb colorFor(const DuckStatus& s) {
     case DuckState::Booting:
     case DuckState::Connecting: return Rgb{0, 0, 30};
     case DuckState::WifiFailed:
-    case DuckState::BadSecret: return Rgb{120, 0, 120};
+    case DuckState::BadSecret:
+    case DuckState::NoServer: return Rgb{120, 0, 120};
     case DuckState::Unpaired:
     case DuckState::Pairing: return Rgb{0, 0, 120};
     case DuckState::Paired:
@@ -148,7 +177,7 @@ inline Rgb toPinLevels(Rgb c, bool commonAnode) {
 // ---- OLED text ----
 
 // Copies UTF-8 text for the OLED's plain-ASCII font: curly single quotes (U+2018/U+2019, as in an iPhone's
-// "Aditi’s iPhone") become ', any other non-ASCII character becomes ?, and at most maxChars are kept.
+// "Sam’s iPhone") become ', any other non-ASCII character becomes ?, and at most maxChars are kept.
 // dst must hold maxChars + 1 bytes.
 inline void toScreenAscii(char* dst, const char* src, size_t maxChars) {
   size_t n = 0;
@@ -192,6 +221,10 @@ inline ScreenText screenFor(const DuckStatus& s) {
     case DuckState::BadSecret:
       t.line1 = "Duck ID/code wrong";
       t.line3 = "check secrets.h";
+      break;
+    case DuckState::NoServer:
+      t.line1 = "Can't reach Bubble";
+      t.line3 = "check hotspot data";
       break;
     case DuckState::Unpaired:
       t.line1 = "Not paired";

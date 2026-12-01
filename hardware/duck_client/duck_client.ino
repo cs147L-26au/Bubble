@@ -5,7 +5,7 @@
 //   - Pairs for real over Wi-Fi: open the app's "Looking for your duck..." screen and press BOOT.
 //     The duck tells Supabase (duck-signal) it was pressed; the app finds it and links it.
 //   - Test mode: type a number 0-100 in the Serial Monitor (115200 baud) to show it, no Wi-Fi needed.
-//     Same protocol as scripts/duck-usb.mjs, so a laptop can also drive the duck over USB.
+//     Same protocol as scripts/duck-usb.mjs (on sofia/physical-duck), so a laptop can drive the duck over USB.
 //
 // Wiring (small breadboard; see hardware/README.md):
 //   RGB red / green / blue -> 220 ohm -> D19 / D18 / D4; long leg -> GND (common cathode) or 3V3 (anode)
@@ -56,8 +56,6 @@ const int PIN_SDA = 21, PIN_SCL = 22;
 
 // ---- Timing ----
 const char* FIRMWARE = "0.2.0";
-const unsigned long HEARTBEAT_MS = 60000;      // normal check-in
-const unsigned long PAIRING_POLL_MS = 5000;    // check-in while waiting for the app to claim the duck
 const unsigned long PAIRING_WINDOW_MS = 120000;
 const unsigned long WIFI_GIVE_UP_MS = 20000;   // then show "Can't join Wi-Fi" (and keep trying)
 const unsigned long WIFI_RETRY_MS = 15000;
@@ -100,6 +98,7 @@ const char* stateName(DuckState s) {
     case DuckState::Connecting: return "connecting to Wi-Fi";
     case DuckState::WifiFailed: return "can't join Wi-Fi";
     case DuckState::BadSecret: return "duck ID/code wrong";
+    case DuckState::NoServer: return "can't reach the server";
     case DuckState::Unpaired: return "not paired";
     case DuckState::Pairing: return "pairing";
     case DuckState::Paired: return "paired";
@@ -275,37 +274,28 @@ void handlePhone(unsigned long now) {
 // ---- Wi-Fi + Supabase ----
 #if USE_WIFI
 void handleReply(int code, const String& reply) {
-  if (code == 401) {                   // the server doesn't know this ID + secret
-    queued = 0;
-    status.offline = false;
-    setState(DuckState::BadSecret);
-    return;
-  }
-  if (code != 200) {                   // no connection or a server error: keep the signals, retry later
-    status.offline = true;
-    Serial.println("check-in failed, will retry");
-    return;
-  }
-  queued = 0;                          // stored (the server ignores duplicates by id)
-  status.offline = false;
   JsonDocument res;
-  if (deserializeJson(res, reply)) return;
+  if (code == 200 && deserializeJson(res, reply)) code = 0;   // not JSON: count it as a failed check-in
+  bool paired = code == 200 && (res["paired"] | false);
+  bool pairing = code == 200 && (res["pairing"] | false);
   unsigned long now = millis();
-  if (res["paired"] | false) {
+  if (code == 200 || code == 401) {
+    queued = 0;                        // stored (the server ignores duplicates by id), or never will be (401)
+    status.offline = false;
+  } else {
+    status.offline = true;             // keep the signals, retry later
+    Serial.println("check-in failed, will retry");
+  }
+  if (pairing) pairingUntil = now + PAIRING_WINDOW_MS;   // our press made the duck findable for 2 minutes
+  if (paired) {
     pairingUntil = 0;
     JsonVariant duck = res["duck"];
     status.score = duck.isNull() ? -1 : (int)lround(duck["score"] | -1.0);
     status.mood = duck.isNull() ? Mood::Unknown : moodFromName(duck["mood"] | "");
-    setState(DuckState::Paired);
-  } else if (res["pairing"] | false) { // our press made the duck findable for 2 minutes
-    pairingUntil = now + PAIRING_WINDOW_MS;
-    setState(DuckState::Pairing);
-  } else if (now < pairingUntil) {
-    setState(DuckState::Pairing);      // still waiting for the app to claim it
-  } else {
-    pairingUntil = 0;
-    setState(DuckState::Unpaired);
   }
+  DuckState next = stateAfterReply(status.state, code, paired, pairing, now < pairingUntil);
+  if (next == DuckState::Unpaired) pairingUntil = 0;
+  setState(next);
 }
 
 void send() {
@@ -359,12 +349,14 @@ void handleWifi(unsigned long now) {
 }
 
 void checkIn(unsigned long now) {
-  if (WiFi.status() != WL_CONNECTED || now - lastSend < 1000) return;
-  bool fast = now < pairingUntil;
+  if (WiFi.status() != WL_CONNECTED) return;
   bool fresh = queued > 0 && queue[queued - 1].atMs >= lastSend;   // something new since the last send
-  bool due = now - lastSend >= (fast ? PAIRING_POLL_MS : HEARTBEAT_MS);
-  if (!fresh && !due) return;
-  if (due && !fast && queued == 0) enqueue("heartbeat");
+  if (!checkInDue(now, lastSend, pairingUntil, fresh)) return;
+  if (pairingUntil != 0 && now >= pairingUntil) {   // findable window over: the app can't find us any more
+    pairingUntil = 0;
+    if (status.state == DuckState::Pairing) setState(DuckState::Unpaired);   // this check-in confirms it
+  }
+  if (!fresh && pairingUntil == 0 && queued == 0) enqueue("heartbeat");
   lastSend = now;
   send();
 }

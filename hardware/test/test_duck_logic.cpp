@@ -57,10 +57,37 @@ int main() {
   assert(is(screenFor(st(DuckState::BadSecret)), "Duck ID/code wrong", "", "check secrets.h"));
   assert(is(screenFor(st(DuckState::Booting)), "Bubble", "", "starting..."));
 
+  // Check-in reply -> state. code: HTTP status, or <= 0 when the request failed.
+  assert(stateAfterReply(DuckState::Connecting, 200, false, false, false) == DuckState::Unpaired);
+  assert(stateAfterReply(DuckState::Connecting, 200, true, false, false) == DuckState::Paired);
+  assert(stateAfterReply(DuckState::Unpaired, 200, false, true, true) == DuckState::Pairing);
+  assert(stateAfterReply(DuckState::Pairing, 200, false, false, true) == DuckState::Pairing);    // window still open
+  assert(stateAfterReply(DuckState::Pairing, 200, false, false, false) == DuckState::Unpaired);
+  assert(stateAfterReply(DuckState::Unpaired, 401, false, false, false) == DuckState::BadSecret);
+  // Wi-Fi joined but no server (hotspot without data, wrong URL, 5xx): say so, don't keep a stale state.
+  for (DuckState s : {DuckState::Connecting, DuckState::WifiFailed, DuckState::Unpaired, DuckState::BadSecret})
+    assert(stateAfterReply(s, -1, false, false, false) == DuckState::NoServer);
+  assert(stateAfterReply(DuckState::Pairing, 500, false, false, false) == DuckState::NoServer);  // press never confirmed
+  assert(stateAfterReply(DuckState::Pairing, -1, false, false, true) == DuckState::Pairing);      // confirmed window open
+  assert(stateAfterReply(DuckState::Paired, -1, false, false, false) == DuckState::Paired);       // keeps number, "offline"
+  assert(stateAfterReply(DuckState::UsbTest, 503, false, false, false) == DuckState::UsbTest);
+  assert(stateAfterReply(DuckState::NoServer, 200, false, false, false) == DuckState::Unpaired);  // recovers
+  assert(is(screenFor(st(DuckState::NoServer)), "Can't reach Bubble", "", "check hotspot data"));
+  assert(eq(colorFor(st(DuckState::NoServer)), {120,0,120}));
+
+  // When to check in: now, lastSend, pairingUntil (0 = no window), fresh (a new signal is waiting).
+  assert(!checkInDue(10500, 10000, 0, true));         // under 1 s since the last send
+  assert(checkInDue(11500, 10000, 0, true));          // a new press goes right away
+  assert(!checkInDue(60000, 10000, 0, false));        // idle, 50 s
+  assert(checkInDue(70000, 10000, 0, false));         // heartbeat at 60 s
+  assert(checkInDue(15000, 10000, 130000, false));    // every 5 s while the app is looking
+  assert(!checkInDue(14000, 10000, 130000, false));
+  assert(checkInDue(130500, 129000, 130000, false));  // window just ended: confirm now, not 60 s later
+
   // The OLED font is plain ASCII: curly quotes become ', other non-ASCII becomes ?, long text is cut to 21.
   char buf[22];
-  toScreenAscii(buf, "Aditi\xE2\x80\x99s iPhone", 21);
-  assert(!strcmp(buf, "Aditi's iPhone"));
+  toScreenAscii(buf, "Sam\xE2\x80\x99s iPhone", 21);
+  assert(!strcmp(buf, "Sam's iPhone"));
   toScreenAscii(buf, "caf\xC3\xA9 \xF0\x9F\xA6\x86", 21);
   assert(!strcmp(buf, "caf? ?"));
   toScreenAscii(buf, "abcdefghijklmnopqrstuvwxyz", 21);

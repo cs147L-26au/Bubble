@@ -59,7 +59,7 @@ One-time setup on a Mac (Homebrew):
 ```sh
 brew install arduino-cli
 arduino-cli core update-index
-arduino-cli core install esp32:esp32@2.0.17          # 3.x also works but needs ~6–8 GB of disk
+arduino-cli core install esp32:esp32@2.0.17          # the version this was tested on
 arduino-cli lib install "Adafruit SSD1306" "Adafruit GFX Library" "ArduinoJson"
 ```
 
@@ -88,6 +88,7 @@ arduino-cli compile --upload -p /dev/cu.usbserial-0001 --fqbn esp32:esp32:esp32 
    arduino-cli monitor -p /dev/cu.usbserial-0001 -c baudrate=115200
    ```
    `90` green (healthy, 75+) · `60` yellow (okay, 50–74) · `20` red (sick, under 50). The screen says "USB test".
+   The number lasts until the duck's next check-in (within a minute when it's online).
    `rgb 255 35 0` holds any color for 30 s to tune colors for your LED. Ctrl+C quits.
    Only one program can use the port at a time.
 3. **Wi-Fi** — the screen goes "Connecting to Wi-Fi" → **"Not paired / Press BOOT to pair"**, and the monitor
@@ -102,6 +103,7 @@ arduino-cli compile --upload -p /dev/cu.usbserial-0001 --fqbn esp32:esp32:esp32 
 | The duck says / does | Do this |
 |---|---|
 | "Can't join Wi-Fi" (purple) | Phone: open Settings → Personal Hotspot and leave it open (iPhones hide the hotspot otherwise); check Maximize Compatibility and the exact name. The duck retries every 15 s. |
+| "Can't reach Bubble" (purple) | Wi-Fi is joined but the internet isn't reachable: check the hotspot has cellular data, and `SUPABASE_URL` in `secrets.h`. The monitor shows `POST -1` or an error code. |
 | "Duck ID/code wrong" (purple) | `DUCK_ID` / `DUCK_SECRET` in `secrets.h` don't match Supabase. |
 | App can't find the duck | The duck must say "Not paired" (online) **before** you press BOOT. |
 | `Screen not found at 0x3C` in the monitor | Check SDA → j20 and SCL → j17. The rest of the duck keeps working. |
