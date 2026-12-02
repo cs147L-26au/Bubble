@@ -93,9 +93,10 @@ export default function Notifications() {
     for (const s of state.signals ?? []) {
       if (s.type !== 'blocked_app_open') continue;
       const app = appName(String(s.value?.app ?? 'a blocked app'));
+      const mac = s.value?.device === 'mac';
       out.push({
         id: `open-${s.id}`, at: new Date(s.at),
-        title: `You opened ${app} during focus`,
+        title: mac ? `Bubble closed ${app} on your Mac` : `You opened ${app} during focus`,
         body: `${name} lost a little health. Get back to it and ${name} recovers.`,
         icon: <Badge icon="grid" size={36} />, open: () => router.push('/home/focus'),
       });

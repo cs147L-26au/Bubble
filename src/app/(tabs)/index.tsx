@@ -275,6 +275,7 @@ function FocusControl() {
         <Text style={[type.label, { fontSize: 14 }]}>{paused ? 'Focus paused' : s.blockId ? 'Focus block on' : 'Focusing'}</Text>
         <Text style={[type.small, { fontSize: 12 }]}>
           {formatDuration(elapsed)} of {formatDuration(s.plannedMinutes)}
+          {paused ? '' : ' · distracting apps blocked'}
         </Text>
       </View>
       <Button label={paused ? 'Resume' : 'Pause 15m'} kind="white" small onPress={paused ? actions.resumeSession : () => actions.pauseSession(15)} />

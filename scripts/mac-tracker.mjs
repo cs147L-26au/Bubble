@@ -353,6 +353,7 @@ setInterval(async () => {
 
 process.on('SIGINT', async () => {
   await save();
+  if (focusing && (await hasShortcut('Bubble Focus Off'))) await run('shortcuts', ['run', 'Bubble Focus Off']).catch(() => {});
   console.log('\nSaved. Bye!');
   process.exit(0);
 });
