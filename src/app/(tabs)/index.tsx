@@ -126,9 +126,57 @@ export default function Home() {
       </View>
 
       <View style={{ marginTop: 12 }}><FocusControl /></View>
+      <SessionSummary />
       <ComputerCard />
       <DailyLine />
     </ScrollView>
+  );
+}
+
+/** Right after a focus session ends (from Home, a focus block, or the duck's button): what it added up to. */
+function SessionSummary() {
+  const { state } = useBubble();
+  const [hidden, setHidden] = useState<string | null>(null);
+  const last = state.sessions[state.sessions.length - 1];
+  if (!last || state.activeSession || hidden === last.id) return null;
+  const end = new Date(last.end).getTime();
+  if (Date.now() - end > 20 * 60_000) return null;
+  const start = new Date(last.start).getTime();
+  const during = (state.signals ?? []).filter((x) => {
+    const t = new Date(x.at).getTime();
+    return x.type === 'blocked_app_open' && t >= start && t <= end + 5_000;
+  });
+  const phone = during.filter((x) => x.value?.device !== 'mac');
+  const mac = during.filter((x) => x.value?.device === 'mac');
+  const events = (state.duck.coinEvents ?? []).filter((e) => {
+    const t = new Date(e.at).getTime();
+    return t >= start && t <= end + 5_000;
+  });
+  const earned = events.filter((e) => e.amount > 0).reduce((n, e) => n + e.amount, 0);
+  const spent = -events.filter((e) => e.amount < 0).reduce((n, e) => n + e.amount, 0);
+  const names = (list: typeof during) => [...new Set(list.map((x) => appName(String(x.value?.app ?? ''))))].filter(Boolean).slice(0, 2).join(', ');
+  const lines = [
+    `${formatDuration(last.focusedMinutes)} focused`,
+    phone.length ? `${names(phone)} blocked ${phone.length}× on your phone` : 'No blocked apps opened on your phone',
+    ...(mac.length ? [`${names(mac)} closed ${mac.length}× on your Mac`] : []),
+    `${earned > 0 ? `+${earned}` : '0'} coins earned${spent ? ` · ${spent} spent opening apps anyway` : ''}`,
+  ];
+  return (
+    <View style={st.summary} accessible accessibilityLiveRegion="polite" accessibilityLabel={`Session done. ${lines.join('. ')}`}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+        <Badge icon="award" size={28} bg={colors.white} />
+        <Text style={[type.label, { fontFamily: font.semibold, flex: 1 }]}>Session done!</Text>
+        <Pressable onPress={() => setHidden(last.id)} accessibilityRole="button" accessibilityLabel="Hide session summary" hitSlop={10}>
+          <Feather name="x" size={16} color={colors.ink} />
+        </Pressable>
+      </View>
+      {lines.map((l) => (
+        <View key={l} style={{ flexDirection: 'row', gap: 8, marginTop: 3 }}>
+          <Text style={[type.small, { color: colors.ink }]}>•</Text>
+          <Text style={[type.small, { color: colors.ink, flex: 1 }]}>{l}</Text>
+        </View>
+      ))}
+    </View>
   );
 }
 
@@ -292,6 +340,7 @@ const st = StyleSheet.create({
   seeWhy: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.white, borderRadius: radius.pill, paddingHorizontal: 16, paddingVertical: 9 },
   speech: { position: 'absolute', top: 16, right: 16, backgroundColor: colors.white, borderRadius: radius.md, paddingHorizontal: 14, paddingVertical: 10 },
   help: { backgroundColor: colors.butter, borderRadius: radius.lg, padding: 16, marginBottom: 12 },
+  summary: { backgroundColor: colors.butter, borderRadius: radius.md, padding: 14, marginBottom: 12 },
   computer: { backgroundColor: colors.card, borderRadius: radius.md, padding: 14 },
   bar: { flexDirection: 'row', height: 8, borderRadius: 4, overflow: 'hidden', backgroundColor: colors.white },
   quote: { backgroundColor: colors.lavender, borderRadius: radius.md, padding: 14, marginTop: 12 },

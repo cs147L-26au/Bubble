@@ -25,6 +25,8 @@ import { SHOP } from './sampleData';
 const SIGNAL_KEEP_MS = 30 * 86_400_000;
 /** Minutes of focus the duck's button starts (same as "Start" on Home). */
 export const DUCK_BUTTON_MINUTES = 50;
+/** What "Open anyway" on the block screen costs (coins come from finished focus sessions). */
+export const OPEN_ANYWAY_COINS = 10;
 
 /** Add signals (newest last), skipping ones already known and dropping ones older than 30 days. */
 function mergeSignals(existing: DuckSignal[], incoming: DuckSignal[]): DuckSignal[] {
@@ -120,8 +122,9 @@ interface BubbleActions {
   logSession(s: Omit<FocusSession, 'id'>): void;
   /** A blocked app was opened (from the phone's blocking layer; Wizard of Oz in the prototype). Lowers health. */
   recordBlockedAppOpen(appId: string): void;
-  /** Block screen · "Open anyway": let blocked apps through for a few minutes (the Shortcut checks focus_gate). */
-  unlockApps(minutes: number): Promise<void>;
+  /** Block screen · "Open anyway": costs OPEN_ANYWAY_COINS, then lets blocked apps through for a few minutes
+   *  (the Shortcut checks focus_gate). false = not enough coins. */
+  unlockApps(minutes: number, appLabel: string): Promise<boolean>;
   // Physical duck (Supabase duck_devices / duck_signals)
   linkDuck(deviceId: string, code: string): Promise<DuckResult>;
   /** Setup "Looking for your duck…": a duck whose button was just pressed, if any. null = none yet. */
@@ -434,9 +437,13 @@ export function BubbleProvider({ children }: { children: React.ReactNode }) {
         const sig: DuckSignal = { id: uid('sig'), type: 'blocked_app_open', source: 'phone', at: new Date().toISOString(), value: { app: appId } };
         update((s) => ({ ...s, signals: mergeSignals(s.signals ?? [], [sig]) }), { signalId: sig.id });
       },
-      unlockApps: async (minutes) => {
+      unlockApps: async (minutes, appLabel) => {
+        if (stateRef.current.duck.coins < OPEN_ANYWAY_COINS) return false;
+        const event: CoinEvent = { id: uid('coin'), label: `Opened ${appLabel} during focus`, amount: -OPEN_ANYWAY_COINS, at: new Date().toISOString() };
+        setDuck((x) => ({ ...x, coins: x.coins - OPEN_ANYWAY_COINS, coinEvents: [event, ...(x.coinEvents ?? [])].slice(0, 30) }));
         const u = stateRef.current.user;
         if (u?.cloud) await unlockGate(u.id, minutes).catch(() => {});
+        return true;
       },
       syncContacts: async (ask = true) => {
         const r = await loadContacts(ask);

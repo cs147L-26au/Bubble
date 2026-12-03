@@ -10,7 +10,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Linking, StyleSheet, Text, View } from 'react-native';
 import Duck from '../../components/Duck';
 import { Button, Dialog, Screen } from '../../components/ui';
-import { useBubble } from '../../data/BubbleStore';
+import { OPEN_ANYWAY_COINS, useBubble } from '../../data/BubbleStore';
 import { formatMinute } from '../../data/format';
 import { appName } from '../../data/sampleData';
 import { colors, font, radius, type } from '../../theme';
@@ -57,8 +57,13 @@ export default function BlockedApp() {
     if (left <= 0) setBreathing(false);
   }, [left]);
   const [unlocked, setUnlocked] = useState(false);
+  const [broke, setBroke] = useState(false);
+  const canPay = state.duck.coins >= OPEN_ANYWAY_COINS;
   const openAnyway = async () => {
-    await actions.unlockApps(UNLOCK_MIN);
+    if (!(await actions.unlockApps(UNLOCK_MIN, blockedApp))) {
+      setBroke(true);
+      return;
+    }
     setUnlocked(true);
     const scheme = app ? APP_LINKS[app] : undefined;
     if (scheme) Linking.openURL(scheme).catch(() => {});
@@ -99,7 +104,7 @@ export default function BlockedApp() {
             <Text style={type.small}>Unlocked for {UNLOCK_MIN} minutes</Text>
           </View>
           <Text style={st.title} accessibilityRole="header">{blockedApp} is open for {UNLOCK_MIN} min</Text>
-          <Text style={st.body}>Tap ◀ in the top-left corner to go back to it. {name} will remember.</Text>
+          <Text style={st.body}>That cost {OPEN_ANYWAY_COINS} coins. Tap ◀ in the top-left corner to go back to it.</Text>
         </View>
       </Screen>
     );
@@ -129,7 +134,13 @@ export default function BlockedApp() {
       footer={<>
         <Button label="Back to focus" onPress={close} />
         {fromShortcut ? (
-          <Button label={`Open ${app ? blockedApp : 'it'} anyway for ${UNLOCK_MIN} min`} kind="text" onPress={openAnyway} />
+          canPay && !broke ? (
+            <Button label={`Open anyway · ${OPEN_ANYWAY_COINS} coins for ${UNLOCK_MIN} min`} kind="text" onPress={openAnyway} />
+          ) : (
+            <Text style={[type.small, { textAlign: 'center', marginTop: 6 }]}>
+              Opening it anyway costs {OPEN_ANYWAY_COINS} coins. You have {state.duck.coins}. Finish a focus session to earn more.
+            </Text>
+          )
         ) : (
           <Button label="Turn off blocking" kind="text" onPress={() => setConfirmOff(true)} />
         )}

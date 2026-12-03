@@ -66,9 +66,9 @@ const unsigned long SERIAL_IDLE_MS = 300;      // "No line ending": a pause ends
 
 // ---- State ----
 #if USE_WIFI
-DuckStatus status = {DuckState::Booting, -1, Mood::Unknown, false, WIFI_SSID};
+DuckStatus status = {DuckState::Booting, -1, Mood::Unknown, false, WIFI_SSID, false};
 #else
-DuckStatus status = {DuckState::UsbTest, -1, Mood::Unknown, false, ""};
+DuckStatus status = {DuckState::UsbTest, -1, Mood::Unknown, false, "", false};
 #endif
 
 struct Signal { const char* type; unsigned long atMs; unsigned long seq; };
@@ -292,6 +292,9 @@ void handleReply(int code, const String& reply) {
     JsonVariant duck = res["duck"];
     status.score = duck.isNull() ? -1 : (int)lround(duck["score"] | -1.0);
     status.mood = duck.isNull() ? Mood::Unknown : moodFromName(duck["mood"] | "");
+    bool focusing = res["focusing"] | false;   // focus session on (from the button, the app, or a focus block)
+    if (focusing != status.focusing) Serial.println(focusing ? "focus on" : "focus off");
+    status.focusing = focusing;
   }
   DuckState next = stateAfterReply(status.state, code, paired, pairing, now < pairingUntil);
   if (next == DuckState::Unpaired) pairingUntil = 0;

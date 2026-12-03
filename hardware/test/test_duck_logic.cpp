@@ -24,12 +24,20 @@ int main() {
   assert(moodFromName("healthy") == Mood::Healthy && moodFromName("okay") == Mood::Okay);
   assert(moodFromName("sick") == Mood::Sick && moodFromName("weird") == Mood::Unknown && moodFromName(nullptr) == Mood::Unknown);
 
-  auto st = [](DuckState s, int score = -1, Mood m = Mood::Unknown, bool off = false) { return DuckStatus{s, score, m, off, "Pixel"}; };
+  auto st = [](DuckState s, int score = -1, Mood m = Mood::Unknown, bool off = false) { return DuckStatus{s, score, m, off, "Pixel", false}; };
   auto eq = [](Rgb a, Rgb b) { return a.r == b.r && a.g == b.g && a.b == b.b; };
   assert(eq(colorFor(st(DuckState::Paired, 82, Mood::Healthy)), {0,180,0}));
   assert(eq(colorFor(st(DuckState::Paired, 60, Mood::Okay)), {255,35,0}));   // yellow tuned on the real LED (its green is strong)
   assert(eq(colorFor(st(DuckState::Paired, 20, Mood::Sick)), {220,0,0}));
   assert(eq(colorFor(st(DuckState::Paired)), {40,40,40}));                 // paired, no health yet
+  {
+    DuckStatus f = st(DuckState::Paired, 82, Mood::Healthy);
+    f.focusing = true;                                                     // focus session on: cyan + "Focus on"
+    assert(eq(colorFor(f), {0,140,160}));
+    assert(strcmp(screenFor(f).line1, "Focus on") == 0 && strcmp(screenFor(f).big, "82") == 0);
+    f.offline = true;
+    assert(strcmp(screenFor(f).line1, "offline") == 0);                    // offline wins: the focus state may be stale
+  }
   assert(eq(colorFor(st(DuckState::UsbTest, 90, Mood::Healthy)), {0,180,0}));
   assert(eq(colorFor(st(DuckState::Unpaired)), {0,0,120}) && eq(colorFor(st(DuckState::Pairing)), {0,0,120}));
   assert(eq(colorFor(st(DuckState::Connecting)), {0,0,30}) && eq(colorFor(st(DuckState::Booting)), {0,0,30}));

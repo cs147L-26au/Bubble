@@ -25,6 +25,7 @@ struct DuckStatus {
   Mood mood;
   bool offline;      // Wi-Fi lost after being paired
   const char* ssid;  // Wi-Fi network name, shown while connecting / on failure
+  bool focusing;     // a focus session is on (Bubble's reply "focusing"; the button turns it on/off)
 };
 
 struct ScreenText {
@@ -152,6 +153,9 @@ inline Rgb moodColor(Mood m) {
   return Rgb{40, 40, 40};
 }
 
+// Focus session on: cyan, so it's clear at a glance that the button worked (not a health color, not pairing blue).
+inline Rgb focusColor() { return Rgb{0, 140, 160}; }
+
 // Steady color for a state; the sketch handles blinking while Pairing.
 inline Rgb colorFor(const DuckStatus& s) {
   switch (s.state) {
@@ -162,7 +166,7 @@ inline Rgb colorFor(const DuckStatus& s) {
     case DuckState::NoServer: return Rgb{120, 0, 120};
     case DuckState::Unpaired:
     case DuckState::Pairing: return Rgb{0, 0, 120};
-    case DuckState::Paired:
+    case DuckState::Paired: return s.focusing ? focusColor() : moodColor(s.mood);
     case DuckState::UsbTest: return moodColor(s.mood);
   }
   return Rgb{40, 40, 40};
@@ -235,7 +239,7 @@ inline ScreenText screenFor(const DuckStatus& s) {
       t.line3 = "Finish in the app";
       break;
     case DuckState::Paired:
-      t.line1 = s.offline ? "offline" : "Bubble";
+      t.line1 = s.offline ? "offline" : s.focusing ? "Focus on" : "Bubble";
       duckFillBig(t, s.score);
       t.line3 = moodWord(s.mood);
       break;
