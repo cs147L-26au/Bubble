@@ -84,8 +84,12 @@ While focus is on:
   only during focus does it open Bubble's block screen: a 5-second breath, then **Back to focus** or **Open anyway
   for 5 min**. Each block counts as a blocked-app open (the duck loses health). Set-up steps and your private link:
   **Settings → Block apps on this iPhone**.
-  Shortcut: Automation → App → (Instagram, TikTok, …) → Is Opened → Run Immediately → *Get Contents of URL* (your
-  link) → *If* Contents of URL has any value → *Open URLs* (Contents of URL).
+  **Fastest setup:** on the Mac, run `npm run setup-blocking` (uses BUBBLE_EMAIL / BUBBLE_PASSWORD in `.env`). It
+  builds a signed **"Bubble Check"** Shortcut with your link inside and opens it: click Add Shortcut, then AirDrop
+  `~/Downloads/Bubble Check.shortcut` to the iPhone (or let iCloud sync it) and tap Add Shortcut there too.
+  Then on the iPhone: Shortcuts → Automation → + → App → (Instagram, TikTok, …) → Is Opened → Run Immediately →
+  Next → **Bubble Check**. (By hand, the Shortcut is: *Get Contents of URL* (your link) → *If* Contents of URL has
+  any value → *Open URLs* (Contents of URL).)
 - **Mac:** `npm run track` closes distracting browser tabs and quits distracting apps, with a notification.
 - **Notifications:** a Focus named **Bubble** (Settings → Focus) allows only the people and apps you picked in Bubble.
   On the Mac, make two Shortcuts, **Bubble Focus On** / **Bubble Focus Off** (action: *Set Focus* → Bubble On/Off);

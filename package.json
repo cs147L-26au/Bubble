@@ -12,7 +12,8 @@
     "ios": "expo start --go --ios",
     "android": "expo start --go --android",
     "typecheck": "tsc --noEmit",
-    "track": "node scripts/mac-tracker.mjs"
+    "track": "node scripts/mac-tracker.mjs",
+    "setup-blocking": "node scripts/setup-blocking.mjs"
   },
   "dependencies": {
     "@expo-google-fonts/lexend": "^0.4.1",
