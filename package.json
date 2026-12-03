@@ -11,13 +11,24 @@
     "start:dev:tunnel": "expo start --dev-client --tunnel",
     "ios": "expo start --go --ios",
     "android": "expo start --go --android",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "track": "node scripts/mac-tracker.mjs",
+    "setup-blocking": "node scripts/setup-blocking.mjs"
   },
   "dependencies": {
+    "@expo-google-fonts/lexend": "^0.4.1",
+    "@expo/vector-icons": "^15.0.2",
+    "@react-native-async-storage/async-storage": "2.2.0",
+    "@react-native-community/datetimepicker": "9.2.1",
+    "@supabase/supabase-js": "^2.119.1",
     "expo": "~58.0.22",
+    "expo-calendar": "~58.0.6",
     "expo-constants": "~58.0.14",
-    "expo-dev-client": "~58.0.20",
+    "expo-contacts": "~58.0.10",
+    "expo-dev-client": "~58.0.21",
+    "expo-font": "~58.0.12",
     "expo-linking": "~58.0.15",
+    "expo-notifications": "~58.1.7",
     "expo-router": "~58.0.29",
     "expo-splash-screen": "~58.0.12",
     "expo-status-bar": "~58.0.4",
@@ -25,10 +36,12 @@
     "react-dom": "19.3.0",
     "react-native": "0.88.1",
     "react-native-safe-area-context": "~5.10.1",
-    "react-native-screens": "~4.30.1"
+    "react-native-screens": "~4.30.1",
+    "react-native-url-polyfill": "^4.0.0"
   },
   "devDependencies": {
     "@types/react": "~19.3.0",
+    "serialport": "^13.0.0",
     "typescript": "~6.0.3"
   },
   "engines": {

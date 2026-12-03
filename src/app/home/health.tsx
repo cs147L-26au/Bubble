@@ -1,0 +1,113 @@
+// Flow 7 · Duck's health: score, sick→healthy slider, what changed, and the scores behind it (HE #40).
+// Every number comes from real data: focus sessions, plus sleep/breaks/blocked-app opens from the duck (Supabase).
+import { useRouter } from 'expo-router';
+import { StyleSheet, Text, View } from 'react-native';
+import Duck from '../../components/Duck';
+import { Badge, Button, Chevron, DetailHeader, Group, IconName, Row, Screen } from '../../components/ui';
+import { useBubble } from '../../data/BubbleStore';
+import { scoreChanges } from '../../data/duckHealth';
+import { formatDuration, formatMinute } from '../../data/format';
+import { appName } from '../../data/sampleData';
+import { colors, font, radius, type } from '../../theme';
+
+export default function Health() {
+  const router = useRouter();
+  const { state, today, yesterday, nextBlock } = useBubble();
+  const health = today;
+  const diff = today.score - yesterday.score;
+  const sick = health.mood === 'sick';
+  const healthy = health.mood === 'healthy';
+  const part = scoreChanges(today, yesterday);
+  const lastOpen = [...(state.signals ?? [])].reverse().find((x) => x.type === 'blocked_app_open');
+  const openedApp = appName(String(lastOpen?.value?.app ?? state.settings.blockedAppIds[0] ?? 'blocked apps'));
+
+  const focusChange = { icon: 'target' as IconName, label: today.focusedMinutes ? `Focused ${formatDuration(today.focusedMinutes)}` : 'No focus session yet today', delta: part.focus };
+  const distractionChange = { icon: 'grid' as IconName, label: today.blockedOpens ? `Opened ${openedApp} ${today.blockedOpens}× during focus` : 'No blocked apps opened today', delta: part.distraction };
+  // Wizard of Oz: the phone reports opens, not app-usage duration. Never invent
+  // the Figma's "2h on TikTok yesterday" / "3h on Instagram yesterday" values.
+  const changes: { icon: IconName; label: string; delta: number }[] = [
+    healthy ? focusChange : distractionChange,
+    {
+      icon: 'moon',
+      label: today.sleepMinutes === null ? 'Rest (no duck data last night)' : today.sleepMinutes ? `Slept ${formatDuration(today.sleepMinutes)}` : 'Phone wasn\u2019t on the duck last night',
+      delta: part.rest,
+    },
+    { icon: 'zap', label: today.streakDays ? healthy ? `${today.streakDays}-day streak bonus` : `Streak: ${today.streakDays} days` : 'Streak reset', delta: part.streak },
+    healthy ? distractionChange : focusChange,
+  ];
+
+  const pos = Math.max(0, Math.min(1, health.score / 100));
+  return (
+    <Screen footer={!healthy ? <Button label="Change blocked apps" wide onPress={() => router.push('/settings/blocked')} /> : undefined}>
+      <DetailHeader title="Duck’s health" />
+      <View style={st.hero}>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+          <View>
+            <Text style={type.bigStat}>
+              {health.score}
+              <Text style={type.small}> /100</Text>
+            </Text>
+            <View style={{ alignSelf: 'flex-start', backgroundColor: colors.white, borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 3 }}>
+              <Text style={[type.caption, { color: colors.ink }]}>{health.mood.toUpperCase()}</Text>
+            </View>
+            <Text style={[type.small, { marginTop: 6, color: colors.ink }]}>{diff === 0 ? 'Same as yesterday' : `${diff > 0 ? 'Up' : 'Down'} ${Math.abs(diff)} since yesterday`}</Text>
+          </View>
+          <View style={{ marginRight: 25, marginTop: 12 }}><Duck look={health.mood} size={80} /></View>
+        </View>
+        {/* sick — okay — healthy slider */}
+        <View style={{ marginTop: 16 }}>
+          <View style={{ height: 10, borderRadius: radius.pill, backgroundColor: colors.butterDeep }} accessibilityLabel={`Health ${health.score} out of 100, ${health.mood}`}>
+            <View style={{ width: `${pos * 100}%`, height: 10, borderRadius: radius.pill, backgroundColor: colors.ink }} />
+            {[50, 75].map((point) => <View key={point} style={{ position: 'absolute', left: `${point}%`, height: 10, width: 2, backgroundColor: colors.white }} />)}
+            <View style={{ position: 'absolute', left: `${pos * 100}%`, top: -5, width: 20, height: 20, marginLeft: -10, borderRadius: 10, backgroundColor: colors.white, borderWidth: 5, borderColor: colors.ink }} />
+          </View>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 8 }}>
+            {['Sick', 'Okay', 'Healthy'].map((l) => (
+              <Text key={l} style={[type.small, { fontSize: 12, color: colors.ink, fontFamily: health.mood === l.toLowerCase() ? font.semibold : font.regular }]}>
+                {l}
+              </Text>
+            ))}
+          </View>
+        </View>
+      </View>
+
+      <Text style={st.heading}>{healthy ? 'What changed today' : 'What changed'}</Text>
+      <Group style={{ borderRadius: radius.lg }}>
+        {changes.map((c) => (
+          <Row key={c.label} left={<Badge icon={c.icon} size={32} />} label={c.label} right={<Text style={[type.label, { fontFamily: font.semibold, color: !healthy && !sick && c.delta > 0 ? colors.green : colors.ink }]}>{c.delta > 0 ? `+${c.delta}` : c.delta < 0 ? `−${Math.abs(c.delta)}` : '±0'}</Text>} />
+        ))}
+      </Group>
+
+      {!healthy ? (
+        <>
+          <Text style={st.heading}>{sick ? 'How to get your duck back' : `How to get ${state.duck.name} to Healthy`}</Text>
+          <Group style={{ backgroundColor: colors.butter, borderRadius: radius.lg }}>
+            {sick ? <Row left={<Badge letter="1" size={32} bg={colors.white} />} label="Okay · 50" sub={`Stay off blocked apps in your ${nextBlock ? formatMinute(nextBlock.startMinute).replace(':00', '') : 'next'} focus block`} /> : null}
+            <Row left={<Badge letter={sick ? '2' : '1'} size={32} bg={colors.white} />} label="Healthy · 75" sub={sick ? "2 hours of focus and a good night's sleep" : `Keep your ${nextBlock ? `${formatMinute(nextBlock.startMinute).replace(':00', '')}–${formatMinute(nextBlock.endMinute).replace(':00', '')}` : 'next'} blocked hours and get 7+ hours of sleep`} />
+          </Group>
+        </>
+      ) : (
+        <>
+          <Text style={st.heading}>Scores that make up health</Text>
+          <Group style={{ borderRadius: radius.lg }}>
+            <Row left={<Badge icon="target" size={32} />} label="Focus" right={<Score v={`${health.focus}`} />} onPress={() => router.push('/home/focus')} />
+            <Row left={<Badge icon="moon" size={32} />} label="Rest" right={<Score v={`${health.rest}`} />} onPress={() => router.push('/home/rest')} />
+            <Row left={<Badge icon="zap" size={32} />} label="Streak" right={<Score v={`${health.streakDays} ${health.streakDays === 1 ? 'day' : 'days'}`} />} onPress={() => router.push('/home/streak')} />
+          </Group>
+        </>
+      )}
+    </Screen>
+  );
+}
+
+const Score = ({ v }: { v: string }) => (
+  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+    <Text style={[type.label, { fontFamily: font.semibold }]}>{v}</Text>
+    <Chevron />
+  </View>
+);
+
+const st = StyleSheet.create({
+  hero: { backgroundColor: colors.butter, borderRadius: radius.lg, padding: 20, marginBottom: 16, overflow: 'hidden' },
+  heading: { ...type.h2, fontSize: 17, marginBottom: 10, marginLeft: 4 },
+});

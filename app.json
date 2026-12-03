@@ -11,12 +11,15 @@
     "icon": "./assets/icon.png",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "edu.stanford.cs147l.au2026.bubble"
+      "bundleIdentifier": "edu.stanford.cs147l.au2026.bubble",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#ffffff"
+        "backgroundColor": "#FDF1C9"
       },
       "package": "edu.stanford.cs147l.au2026.bubble"
     },
@@ -26,11 +29,25 @@
         "expo-splash-screen",
         {
           "image": "./assets/splash-icon.png",
-          "imageWidth": 200,
+          "imageWidth": 240,
           "resizeMode": "contain",
-          "backgroundColor": "#ffffff"
+          "backgroundColor": "#FDF1C9"
         }
-      ]
+      ],
+      "expo-font",
+      [
+        "expo-calendar",
+        {
+          "calendarPermission": "Bubble reads when you are busy (never event names) to plan focus time around your events."
+        }
+      ],
+      [
+        "expo-contacts",
+        {
+          "contactsPermission": "Bubble shows your contacts so you can choose who can still reach you during focus time."
+        }
+      ],
+      "expo-notifications"
     ],
     "experiments": {
       "typedRoutes": true
