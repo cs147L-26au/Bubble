@@ -147,6 +147,7 @@ interface BubbleActions {
   setDuckName(name: string): void;
   /** Settings · Notifications switch. */
   setNotificationPref(key: string, on: boolean): void;
+  setComputerCategory(name: string, category: 'productive' | 'distracting' | 'neutral' | undefined): void;
   // Sync + testing
   syncNow(): Promise<void>;
   resetAll(): Promise<void>;
@@ -532,6 +533,12 @@ export function BubbleProvider({ children }: { children: React.ReactNode }) {
       },
       wearItem: (category, id) => setDuck((d) => ({ ...d, wearing: { ...d.wearing, [category]: id } })),
       setDuckName: (name) => setDuck((d) => ({ ...d, name })),
+      setComputerCategory: (name, category) => {
+        const next = { ...(stateRef.current.settings.computerOverrides ?? {}) };
+        if (category) next[name] = category;
+        else delete next[name];
+        setSettings({ computerOverrides: next });
+      },
       setNotificationPref: (key, on) => setSettings({ notificationPrefs: { ...(stateRef.current.settings.notificationPrefs ?? {}), [key]: on } }),
       syncNow: () => flush(true),
       resetAll: async () => {
@@ -721,8 +728,23 @@ export function BubbleProvider({ children }: { children: React.ReactNode }) {
   }, [gateReady, userId, gateKey, tick]);
 
   // ---- health, computed from real sessions + signals ----
-  const signals = state.signals ?? [];
-  const computer = state.computerUsage ?? [];
+  // HE #48: sleep and breaks are optional. With rest tracking off, dock signals are ignored and
+  // Rest falls back to the no-duck formula.
+  const restTracking = state.settings.notificationPrefs?.restTracking ?? true;
+  const signals = useMemo(
+    () => (state.signals ?? []).filter((s) => restTracking || (s.type !== 'phone_docked' && s.type !== 'phone_undocked')),
+    [state.signals, restTracking],
+  );
+  const overrides = state.settings.computerOverrides;
+  // HE #46: the user's own choices win over the tracker's built-in productive/distracting lists.
+  const computer = useMemo(
+    () => (state.computerUsage ?? []).map((r) => {
+      const o = overrides?.[r.site || r.app];
+      return o && r.category !== 'idle' ? { ...r, category: o } : r;
+    }),
+    [state.computerUsage, overrides],
+  );
+  const shownState = useMemo(() => (state.computerUsage ? { ...state, computerUsage: computer } : state), [state, computer]);
   const realSessions = state.sessions;
   const today = useMemo(() => computeHealthDay(realSessions, signals, new Date(), new Date(), computer), [realSessions, signals, computer, tick]); // eslint-disable-line react-hooks/exhaustive-deps
   const yesterday = useMemo(() => {
@@ -753,7 +775,7 @@ export function BubbleProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <BubbleContext.Provider
-      value={{ ready, state, health, healthYesterday, today, yesterday, history, activeBlock, todaysBlocks, nextBlock: nextBlockToday(state.settings, new Date(), calendarBlocks), cloud: cloudEnabled, syncing, actions }}
+      value={{ ready, state: shownState, health, healthYesterday, today, yesterday, history, activeBlock, todaysBlocks, nextBlock: nextBlockToday(state.settings, new Date(), calendarBlocks), cloud: cloudEnabled, syncing, actions }}
     >
       {children}
     </BubbleContext.Provider>

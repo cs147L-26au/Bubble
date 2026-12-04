@@ -161,7 +161,7 @@ const st = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', marginBottom: 14, minHeight: 40 },
   stage: { height: 230, borderRadius: radius.lg, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', marginBottom: 12 },
   worn: { position: 'absolute', fontSize: 30 },
-  wearing: { position: 'absolute', bottom: 12, left: 14, backgroundColor: colors.white, borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 4 },
+  wearing: { position: 'absolute', bottom: 12, left: 14, backgroundColor: colors.white, borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 4, alignItems: 'center', justifyContent: 'center' },
   tabs: { flexDirection: 'row', gap: 8, marginBottom: 12 },
   tab: { flex: 1, alignItems: 'center', paddingVertical: 10, borderRadius: radius.sm, backgroundColor: colors.card },
   use: { backgroundColor: colors.white, borderRadius: radius.pill, paddingHorizontal: 16, paddingVertical: 8 },

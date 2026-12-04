@@ -38,6 +38,8 @@ export interface FocusSettings {
   blockingEnabled: boolean;     // master switch; turning it off asks first (HE #35)
   calendarIds: string[];        // calendars chosen on "Calendar connected"
   notificationPrefs?: Record<string, boolean>; // Settings · Notifications switches
+  /** HE #46: your own call on a computer app or site ("youtube.com" → productive), over the tracker's built-in lists. */
+  computerOverrides?: Record<string, 'productive' | 'distracting' | 'neutral'>;
 }
 
 export interface UserProfile {

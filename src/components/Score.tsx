@@ -13,8 +13,9 @@ export function ScoreHero({ icon, value, tag, text }: { icon: 'target' | 'moon' 
     <View style={{ backgroundColor: colors.butter, borderRadius: radius.lg, padding: 18, marginBottom: 18 }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
         <Badge icon={icon} size={30} bg={colors.white} />
-        <View style={{ backgroundColor: colors.white, borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 4, alignSelf: 'center' }}>
-          <Text style={[type.caption, { color: colors.ink }]}>{tag}</Text>
+        <View style={{ backgroundColor: colors.white, borderRadius: radius.pill, paddingHorizontal: 12, height: 26, minWidth: 64, alignSelf: 'center', alignItems: 'center', justifyContent: 'center' }}>
+          {/* HE #42: tag text sits in the exact middle of its bubble. */}
+          <Text style={[type.caption, { color: colors.ink, textAlign: 'center', includeFontPadding: false }]}>{tag}</Text>
         </View>
       </View>
       <Text style={[type.bigStat, { marginTop: 10 }]}>{value}</Text>

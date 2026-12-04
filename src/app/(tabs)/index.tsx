@@ -51,10 +51,11 @@ export default function Home() {
         ? `Quack! ${formatDuration(today)} of focus today.`
         : 'Quack! Ready when you are.'
       : health.mood === 'okay'
-        ? '20 more minutes of focus would perk me up.'
-        : firstBlocked
-          ? `Too much ${appName(firstBlocked)} yesterday… I feel low.`
-          : 'I feel low. A short focus block would help.';
+        ? '20 more minutes of focus would perk me up!'
+        : // HE #60: when the duck is low, it says how to get better, not just that it's sad.
+          firstBlocked
+          ? `A bit too much ${appName(firstBlocked)}. One focus block and I’ll bounce back!`
+          : 'I’m a bit low. One short focus block and I’ll bounce back!';
 
   return (
     <ScrollView style={{ flex: 1, backgroundColor: colors.bg }} contentContainerStyle={{ paddingHorizontal: 22, paddingTop: insets.top, paddingBottom: TAB_BAR_SPACE }} showsVerticalScrollIndicator={false}>
@@ -114,8 +115,8 @@ export default function Home() {
           <View style={{ flexDirection: 'row', gap: 10, marginBottom: 12 }}>
             <Badge icon="crosshair" size={32} bg={colors.white} />
             <Text style={[type.small, { flex: 1, color: colors.ink }]}>
-              <Text style={{ fontFamily: font.semibold }}>Help your duck. </Text>
-              Stay off blocked apps in your {nextBlock ? formatMinute(nextBlock.startMinute).replace(':00', '') : 'next'} focus block to get it back to Okay.
+              <Text style={{ fontFamily: font.semibold }}>Your duck can recover. </Text>
+              Stay off blocked apps in your {nextBlock ? formatMinute(nextBlock.startMinute).replace(':00', '') : 'next'} focus block to get it back to Okay. Every focus minute counts, and nothing you did is permanent.
             </Text>
           </View>
           <Button label="Change blocked apps" wide onPress={() => router.push('/settings/blocked')} />
@@ -127,7 +128,8 @@ export default function Home() {
         <StatCard compact={health.mood === 'sick'} icon="target" label="Focus" value={`${health.focus}`} unit="/100" onPress={() => router.push('/home/focus')} />
         <StatCard compact={health.mood === 'sick'} icon="moon" label="Rest" value={`${health.rest}`} unit="/100" onPress={() => router.push('/home/rest')} />
         <StatCard icon="zap" label="Streak" value={`${health.streakDays}`} unit={health.streakDays === 1 ? 'day' : 'days'} onPress={() => router.push('/home/streak')} />
-        <StatCard icon="bar-chart-2" label="This week" onPress={() => router.push('/(tabs)/progress')}>
+        {/* HE #58: Home is today; this card is the one door to trends on Progress (no repeated charts here). */}
+        <StatCard icon="bar-chart-2" label="Your progress" onPress={() => router.push('/(tabs)/progress')}>
           <Text style={[type.stat, { fontSize: 24, lineHeight: 28 }]}>{`${change >= 0 ? '+' : ''}${change}%`}</Text>
           <Text style={[type.small, { fontSize: 11, lineHeight: 14, marginBottom: 2 }]}>{change >= 0 ? 'more focus' : 'less focus'}</Text>
           <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 3, height: 22 }}>

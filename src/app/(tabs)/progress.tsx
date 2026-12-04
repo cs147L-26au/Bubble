@@ -71,7 +71,10 @@ export default function Progress() {
   return (
     <ScrollView style={{ flex: 1, backgroundColor: colors.bg }} contentContainerStyle={{ paddingHorizontal: 22, paddingTop: insets.top + 14, paddingBottom: TAB_BAR_SPACE }} showsVerticalScrollIndicator={false}>
       <Text style={[type.small, { marginBottom: 4 }]}>Your progress</Text>
-      <Title title={headline} highlight={hl} />
+      {/* HE #43: the headline keeps the same height in every range, so the chart and cards don't jump. */}
+      <View style={{ minHeight: 76, justifyContent: 'flex-start' }}>
+        <Title title={headline} highlight={hl} />
+      </View>
       <View style={st.seg} accessibilityRole="tablist">
         {(['week', 'month', '3months'] as Range[]).map((r) => (
           <Pressable key={r} onPress={() => setRange(r)} accessibilityRole="tab" accessibilityState={{ selected: range === r }} style={[st.segBtn, range === r && { backgroundColor: colors.ink }]}>
@@ -151,7 +154,7 @@ function Score({ icon, label, value, unit, delta, onPress }: { icon: IconName; l
 
 const st = StyleSheet.create({
   seg: { flexDirection: 'row', gap: 6, marginBottom: 14 },
-  segBtn: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: radius.pill },
+  segBtn: { minWidth: 76, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 14, paddingVertical: 8, borderRadius: radius.pill },
   grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 12 },
   card: { width: '48.5%', height: 118, backgroundColor: colors.card, borderRadius: radius.md, padding: 14, justifyContent: 'space-between' },
   legend: { backgroundColor: colors.card, borderRadius: radius.md, padding: 14, marginTop: 14 },
