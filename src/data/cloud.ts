@@ -3,7 +3,7 @@
 // marks what changed, and calls pushChanges(); anything that fails stays marked and is
 // retried on the next change, every minute, and when the app comes back to the foreground.
 import type { RealtimeChannel } from '@supabase/supabase-js';
-import { computeHealthDay } from './duckHealth';
+import { computeHealthDay, restOptions } from './duckHealth';
 import { supabase } from './supabase';
 import { BubbleState, ComputerUsage, DuckDevice, DuckSignal, DuckState, FocusSession, FocusSettings, HealthDay, SyncState } from './types';
 
@@ -217,7 +217,7 @@ export async function pushChanges(state: BubbleState): Promise<SyncState> {
       yesterday.setDate(today.getDate() - 1);
       yesterday.setHours(23, 59, 0, 0);
       const real = state.sessions.filter((x) => !isSample(x));
-      const rows = [yesterday, today].map((d) => healthToRow(uid, computeHealthDay(real, state.signals ?? [], d, today, state.computerUsage ?? [])));
+      const rows = [yesterday, today].map((d) => healthToRow(uid, computeHealthDay(real, state.signals ?? [], d, today, state.computerUsage ?? [], restOptions(state.settings))));
       const { error } = await supabase.from('health_days').upsert(rows, { onConflict: 'user_id,day' });
       if (error) throw error;
     }

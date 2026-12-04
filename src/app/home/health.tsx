@@ -6,7 +6,7 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import Duck from '../../components/Duck';
 import { Badge, Button, Chevron, DetailHeader, Dialog, Group, IconName, RoundButton, Row, Screen } from '../../components/ui';
 import { useBubble } from '../../data/BubbleStore';
-import { scoreChanges } from '../../data/duckHealth';
+import { BREAK_GOAL, restOptions, scoreChanges } from '../../data/duckHealth';
 import { formatDuration, formatMinute } from '../../data/format';
 import { appName } from '../../data/sampleData';
 import { colors, font, radius, type } from '../../theme';
@@ -21,6 +21,17 @@ export default function Health() {
   const sick = health.mood === 'sick';
   const healthy = health.mood === 'healthy';
   const part = scoreChanges(today, yesterday);
+  // HE #48: sleep only shows up here when the user chose to count it.
+  const { sleep, sleepGoalMinutes } = restOptions(state.settings);
+  const sleepHours = `${Math.round((sleepGoalMinutes / 60) * 10) / 10}`;
+  const restLabel =
+    today.sleepMinutes === null
+      ? 'Rest (no duck data today)'
+      : sleep
+        ? today.sleepMinutes
+          ? `Slept ${formatDuration(today.sleepMinutes)}`
+          : 'Phone wasn\u2019t on the duck last night'
+        : `Screen breaks: ${today.breaks ?? 0} of ${BREAK_GOAL}`;
   const lastOpen = [...(state.signals ?? [])].reverse().find((x) => x.type === 'blocked_app_open');
   const openedApp = appName(String(lastOpen?.value?.app ?? state.settings.blockedAppIds[0] ?? 'blocked apps'));
 
@@ -32,7 +43,7 @@ export default function Health() {
     healthy ? focusChange : distractionChange,
     {
       icon: 'moon',
-      label: today.sleepMinutes === null ? 'Rest (no duck data last night)' : today.sleepMinutes ? `Slept ${formatDuration(today.sleepMinutes)}` : 'Phone wasn\u2019t on the duck last night',
+      label: restLabel,
       delta: part.rest,
     },
     { icon: 'zap', label: today.streakDays ? healthy ? `${today.streakDays}-day streak bonus` : `Streak: ${today.streakDays} days` : 'Streak reset', delta: part.streak },
@@ -56,9 +67,9 @@ export default function Health() {
         onConfirm={closeHealthHelp}
       >
         <ScrollView style={st.helpScroll} contentContainerStyle={st.helpContent}>
-          <Text style={type.body}>Your duck’s health reflects a balance of focus, rest, and streak.</Text>
+          <Text style={type.body}>Your duck’s health reflects a balance of focus, rest, and your streak.</Text>
           <Text style={type.body}><Text style={type.label}>Focus. </Text>Spending more of each planned session focused helps your score. Recent sessions count more, so getting back on track helps.</Text>
-          <Text style={type.body}><Text style={type.label}>Rest. </Text>Docking your phone for sleep and daytime screen breaks helps. Docking for sleep after midnight can lower rest. Focusing more than six hours in a day also lowers rest, even without dock data.</Text>
+          <Text style={type.body}><Text style={type.label}>Rest. </Text>{sleep ? `Daytime screen breaks on your duck help, and so does sleep with your phone on the duck, up to your ${sleepHours}-hour target. Docking for sleep after midnight can lower rest.` : 'Daytime screen breaks on your duck help. Sleep doesn\u2019t count unless you turn it on in Rest score.'} Focusing more than six hours in a day also lowers rest, even without dock data.</Text>
           <Text style={type.body}><Text style={type.label}>Streak. </Text>On consecutive days, focus for at least 60% of one planned session to build a streak bonus. A gap breaks the streak.</Text>
           <Text style={type.body}><Text style={type.label}>Distractions. </Text>Recorded blocked-app opens lower that day’s health score.</Text>
         </ScrollView>
@@ -106,7 +117,7 @@ export default function Health() {
           <Text style={st.heading}>{sick ? 'How to get your duck back' : `How to get ${state.duck.name} to Healthy`}</Text>
           <Group style={{ backgroundColor: colors.butter, borderRadius: radius.lg }}>
             {sick ? <Row left={<Badge letter="1" size={32} bg={colors.white} />} label="Okay · 50" sub={`Stay off blocked apps in your ${nextBlock ? formatMinute(nextBlock.startMinute).replace(':00', '') : 'next'} focus block`} /> : null}
-            <Row left={<Badge letter={sick ? '2' : '1'} size={32} bg={colors.white} />} label="Healthy · 75" sub={sick ? "2 hours of focus and a good night's sleep" : `Keep your ${nextBlock ? `${formatMinute(nextBlock.startMinute).replace(':00', '')}–${formatMinute(nextBlock.endMinute).replace(':00', '')}` : 'next'} blocked hours and get 7+ hours of sleep`} />
+            <Row left={<Badge letter={sick ? '2' : '1'} size={32} bg={colors.white} />} label="Healthy · 75" sub={sick ? (sleep ? "2 hours of focus and a good night's sleep" : '2 hours of focus and a few screen breaks') : `Keep your ${nextBlock ? `${formatMinute(nextBlock.startMinute).replace(':00', '')}–${formatMinute(nextBlock.endMinute).replace(':00', '')}` : 'next'} blocked hours and ${sleep ? `get ${sleepHours}+ hours of sleep` : `take ${BREAK_GOAL} screen breaks`}`} />
           </Group>
         </>
       ) : (

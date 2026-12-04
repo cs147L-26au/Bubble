@@ -40,6 +40,9 @@ export interface FocusSettings {
   notificationPrefs?: Record<string, boolean>; // Settings · Notifications switches
   /** HE #46: your own call on a computer app or site ("youtube.com" → productive), over the tracker's built-in lists. */
   computerOverrides?: Record<string, 'productive' | 'distracting' | 'neutral'>;
+  /** HE #48: sleep only counts toward Rest if the user turns it on (off by default), against their own target. */
+  sleepTracking?: boolean;
+  sleepGoalMinutes?: number;
 }
 
 export interface UserProfile {

@@ -115,7 +115,7 @@ export default function Notifications() {
     if (today.mood === 'sick') {
       const why = today.blockedOpens
         ? `Opened blocked apps ${today.blockedOpens}× today.`
-        : today.sleepMinutes !== null && today.sleepMinutes < 360
+        : state.settings.sleepTracking && today.sleepMinutes !== null && today.sleepMinutes < 360 // HE #48: only if sleep counts
           ? `Only ${formatDuration(today.sleepMinutes)} of sleep last night.`
           : 'Not much focus time lately.';
       out.push({

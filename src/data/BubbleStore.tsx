@@ -16,7 +16,7 @@ import { BubbleState, CoinEvent, DayOfWeek, DuckDevice, DuckHealth, DuckSignal, 
 import { CLEAN_SYNC, DEFAULT_DUCK, DEFAULT_SETTINGS, initialState, loadState, resetState, saveState } from './storage';
 import { claimDuck, claimPressedDuck, deleteAccount, findPressedDuck, listenToDuck, loadGate, pullAll, pullComputerUsage, pullDuck, pushChanges, saveGate, seedDemoHistory, unlockGate, unpairDuck } from './cloud';
 import { cloudEnabled, supabase } from './supabase';
-import { computeHealthDay, dayKey } from './duckHealth';
+import { computeHealthDay, dayKey, restOptions } from './duckHealth';
 import { busyTimes, loadCalendars, loadContacts, notificationPermission, notifyNow, Permission, planFocusBlocks, scheduleBlockReminders, setUpNotifications } from './device';
 import { rememberContacts } from './sampleData';
 import { formatMinute } from './format';
@@ -148,6 +148,8 @@ interface BubbleActions {
   /** Settings · Notifications switch. */
   setNotificationPref(key: string, on: boolean): void;
   setComputerCategory(name: string, category: 'productive' | 'distracting' | 'neutral' | undefined): void;
+  /** Rest score: count sleep or not, and the sleep target in minutes (HE #48). */
+  setSleep(prefs: { track?: boolean; goalMinutes?: number }): void;
   // Sync + testing
   syncNow(): Promise<void>;
   resetAll(): Promise<void>;
@@ -533,6 +535,11 @@ export function BubbleProvider({ children }: { children: React.ReactNode }) {
       },
       wearItem: (category, id) => setDuck((d) => ({ ...d, wearing: { ...d.wearing, [category]: id } })),
       setDuckName: (name) => setDuck((d) => ({ ...d, name })),
+      setSleep: ({ track, goalMinutes }) =>
+        setSettings({
+          ...(track !== undefined ? { sleepTracking: track } : {}),
+          ...(goalMinutes !== undefined ? { sleepGoalMinutes: goalMinutes } : {}),
+        }),
       setComputerCategory: (name, category) => {
         const next = { ...(stateRef.current.settings.computerOverrides ?? {}) };
         if (category) next[name] = category;
@@ -744,14 +751,16 @@ export function BubbleProvider({ children }: { children: React.ReactNode }) {
     }),
     [state.computerUsage, overrides],
   );
+  const { sleepTracking, sleepGoalMinutes } = state.settings;
+  const restOpts = useMemo(() => restOptions({ sleepTracking, sleepGoalMinutes }), [sleepTracking, sleepGoalMinutes]);
   const shownState = useMemo(() => (state.computerUsage ? { ...state, computerUsage: computer } : state), [state, computer]);
   const realSessions = state.sessions;
-  const today = useMemo(() => computeHealthDay(realSessions, signals, new Date(), new Date(), computer), [realSessions, signals, computer, tick]); // eslint-disable-line react-hooks/exhaustive-deps
+  const today = useMemo(() => computeHealthDay(realSessions, signals, new Date(), new Date(), computer, restOpts), [realSessions, signals, computer, restOpts, tick]); // eslint-disable-line react-hooks/exhaustive-deps
   const yesterday = useMemo(() => {
     const d = new Date();
     d.setDate(d.getDate() - 1);
-    return computeHealthDay(realSessions, signals, d, new Date(), computer);
-  }, [realSessions, signals, computer, tick]); // eslint-disable-line react-hooks/exhaustive-deps
+    return computeHealthDay(realSessions, signals, d, new Date(), computer, restOpts);
+  }, [realSessions, signals, computer, restOpts, tick]); // eslint-disable-line react-hooks/exhaustive-deps
   const history = useCallback(
     (days: number): HealthDay[] => {
       const saved = new Map((state.healthHistory ?? []).map((h) => [h.day, h]));
@@ -760,14 +769,14 @@ export function BubbleProvider({ children }: { children: React.ReactNode }) {
         const d = new Date();
         d.setDate(d.getDate() - i);
         const k = dayKey(d);
-        const local = i === 0 ? today : computeHealthDay(realSessions, signals, d, new Date(), computer);
+        const local = i === 0 ? today : computeHealthDay(realSessions, signals, d, new Date(), computer, restOpts);
         // Use the phone's own data when it has any for that day; otherwise the score saved in Supabase.
         const hasLocal = realSessions.some((x) => dayKey(new Date(x.start)) === k) || signals.some((x) => dayKey(new Date(x.at)) === k) || computer.some((x) => x.day === k);
         out.push(!hasLocal && saved.has(k) ? saved.get(k)! : local);
       }
       return out;
     },
-    [state.healthHistory, realSessions, signals, computer, today],
+    [state.healthHistory, realSessions, signals, computer, restOpts, today],
   );
   const health: DuckHealth = today;
   const healthYesterday: DuckHealth = yesterday;
