@@ -1,9 +1,10 @@
 // Flow 7 · Duck's health: score, sick→healthy slider, what changed, and the scores behind it (HE #40).
 // Every number comes from real data: focus sessions, plus sleep/breaks/blocked-app opens from the duck (Supabase).
 import { useRouter } from 'expo-router';
-import { StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import Duck from '../../components/Duck';
-import { Badge, Button, Chevron, DetailHeader, Group, IconName, Row, Screen } from '../../components/ui';
+import { Badge, Button, Chevron, DetailHeader, Dialog, Group, IconName, RoundButton, Row, Screen } from '../../components/ui';
 import { useBubble } from '../../data/BubbleStore';
 import { scoreChanges } from '../../data/duckHealth';
 import { formatDuration, formatMinute } from '../../data/format';
@@ -13,6 +14,8 @@ import { colors, font, radius, type } from '../../theme';
 export default function Health() {
   const router = useRouter();
   const { state, today, yesterday, nextBlock } = useBubble();
+  const [showHealthHelp, setShowHealthHelp] = useState(false);
+  const closeHealthHelp = () => setShowHealthHelp(false);
   const health = today;
   const diff = today.score - yesterday.score;
   const sick = health.mood === 'sick';
@@ -39,7 +42,27 @@ export default function Health() {
   const pos = Math.max(0, Math.min(1, health.score / 100));
   return (
     <Screen footer={!healthy ? <Button label="Change blocked apps" wide onPress={() => router.push('/settings/blocked')} /> : undefined}>
-      <DetailHeader title="Duck’s health" />
+      <DetailHeader
+        title="Duck’s health"
+        titleAccessory={<RoundButton icon="help-circle" label="How duck health works" size={32} onPress={() => setShowHealthHelp(true)} />}
+      />
+      <Dialog
+        visible={showHealthHelp}
+        icon="heart"
+        title="How duck health works"
+        cancel={false}
+        confirm="Got it"
+        onCancel={closeHealthHelp}
+        onConfirm={closeHealthHelp}
+      >
+        <ScrollView style={st.helpScroll} contentContainerStyle={st.helpContent}>
+          <Text style={type.body}>Your duck’s health reflects a balance of focus, rest, and consistency.</Text>
+          <Text style={type.body}><Text style={type.label}>Focus. </Text>Spending more of each planned session focused helps your score. Recent sessions count more, so getting back on track helps.</Text>
+          <Text style={type.body}><Text style={type.label}>Rest. </Text>Docking your phone for sleep and daytime screen breaks helps. Docking for sleep after midnight can lower rest. Focusing more than six hours in a day also lowers rest, even without dock data.</Text>
+          <Text style={type.body}><Text style={type.label}>Streak. </Text>On consecutive days, focus for at least 60% of one planned session to build a streak bonus. A gap breaks the streak.</Text>
+          <Text style={type.body}><Text style={type.label}>Distractions. </Text>Recorded blocked-app opens lower that day’s health score.</Text>
+        </ScrollView>
+      </Dialog>
       <View style={st.hero}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
           <View>
@@ -108,6 +131,8 @@ const Score = ({ v }: { v: string }) => (
 );
 
 const st = StyleSheet.create({
+  helpScroll: { alignSelf: 'stretch', flexGrow: 0, flexShrink: 1, marginTop: 12 },
+  helpContent: { gap: 8 },
   hero: { backgroundColor: colors.butter, borderRadius: radius.lg, padding: 20, marginBottom: 16, overflow: 'hidden' },
   heading: { ...type.h2, fontSize: 17, marginBottom: 10, marginLeft: 4 },
 });

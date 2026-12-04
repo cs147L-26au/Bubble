@@ -188,14 +188,17 @@ export function StepHeader({ step, onBack, right }: { step?: number; onBack?: ()
 }
 
 /** Small back-arrow header with a title, used by detail screens ("Duck's health"). */
-export function DetailHeader({ title, right }: { title: string; right?: React.ReactNode }) {
+export function DetailHeader({ title, right, titleAccessory }: { title: string; right?: React.ReactNode; titleAccessory?: React.ReactNode }) {
   const router = useRouter();
   return (
     <View style={[st.header, { gap: 12 }]}>
       <RoundButton icon="chevron-left" label="Back" onPress={() => router.back()} />
-      <Text style={[type.label, { flex: 1, fontFamily: font.semibold }]} accessibilityRole="header">
-        {title}
-      </Text>
+      <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <Text style={[type.label, { flexShrink: 1, fontFamily: font.semibold }]} accessibilityRole="header">
+          {title}
+        </Text>
+        {titleAccessory}
+      </View>
       {right}
     </View>
   );
@@ -434,7 +437,7 @@ export function Dialog({
   icon: IconName;
   title: string;
   body?: string;
-  cancel?: string;
+  cancel?: string | false;
   confirm: string;
   onCancel: () => void;
   onConfirm: () => void;
@@ -445,15 +448,17 @@ export function Dialog({
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
       <View style={st.scrim}>
-        <View style={st.dialog} accessibilityViewIsModal>
+        <View style={[st.dialog, cancel === false && { maxHeight: '100%' }]} accessibilityViewIsModal>
           <Badge icon={icon} size={44} />
           <Text style={[type.h2, { fontSize: 20, textAlign: 'center', marginTop: 14 }]}>{title}</Text>
           {body ? <Text style={[type.small, { textAlign: 'center', marginTop: 8 }]}>{body}</Text> : null}
           {children}
           <View style={{ flexDirection: 'row', gap: 10, marginTop: 20, alignSelf: 'stretch' }}>
-            <View style={{ flex: 1 }}>
-              <Button label={cancel} kind="secondary" tone={cancelDanger ? 'danger' : undefined} wide onPress={onCancel} />
-            </View>
+            {cancel !== false && (
+              <View style={{ flex: 1 }}>
+                <Button label={cancel} kind="secondary" tone={cancelDanger ? 'danger' : undefined} wide onPress={onCancel} />
+              </View>
+            )}
             <View style={{ flex: 1 }}>
               <Button label={confirm} wide onPress={onConfirm} />
             </View>
