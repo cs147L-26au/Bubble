@@ -14,6 +14,7 @@ export default function AddApps() {
       items={ESSENTIAL.map((a) => ({ id: a.id, name: a.name, icon: a.icon as IconName | undefined }))}
       selected={state.settings.allowedAppIds}
       onDone={actions.setAllowedApps}
+      squareChecks
     />
   );
 }

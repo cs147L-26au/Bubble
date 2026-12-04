@@ -83,6 +83,7 @@ export function Picker({
   items,
   selected,
   onDone,
+  squareChecks = false,
 }: {
   title: string;
   highlight: string;
@@ -91,6 +92,7 @@ export function Picker({
   items: Item[];
   selected: string[];
   onDone: (ids: string[]) => void;
+  squareChecks?: boolean;
 }) {
   const router = useRouter();
   const [ids, setIds] = useState(selected);
@@ -115,7 +117,7 @@ export function Picker({
               selected={on}
               left={<Badge icon={i.icon} letter={i.icon ? undefined : i.name[0]} size={28} />}
               label={i.name}
-              right={<Check on={on} />}
+              right={<Check on={on} square={squareChecks} />}
               onPress={() => setIds((x) => (on ? x.filter((y) => y !== i.id) : [...x, i.id]))}
             />
           );

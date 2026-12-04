@@ -26,7 +26,7 @@ export default function Apps() {
               selected={on}
               left={<AppIcon id={a.id} />}
               label={a.id === 'phone' ? 'Phone' : a.name}
-              right={<Check on={on} />}
+              right={<Check on={on} square />}
               onPress={() => actions.setAllowedApps(on ? ids.filter((id) => id !== a.id) : [...ids, a.id])}
             />
           );

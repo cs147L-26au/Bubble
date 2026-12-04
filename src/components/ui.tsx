@@ -353,10 +353,10 @@ export function Badge({ icon, letter, size = 30, bg = colors.butterDeep }: { ico
   );
 }
 
-/** Round radio / check on the right of a row: empty ring, or black with a check. */
-export function Check({ on }: { on: boolean }) {
+/** Selection indicator: empty outline, or black with a check. */
+export function Check({ on, square = false }: { on: boolean; square?: boolean }) {
   return (
-    <View style={[st.check, on && { backgroundColor: colors.ink, borderColor: colors.ink }]}>
+    <View style={[st.check, square && st.checkbox, on && { backgroundColor: colors.ink, borderColor: colors.ink }]}>
       {on ? <Feather name="check" size={13} color={colors.white} /> : null}
     </View>
   );
@@ -532,6 +532,7 @@ const st = StyleSheet.create({
   divider: { height: 1, backgroundColor: colors.line, marginHorizontal: 14 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 12, minHeight: 52 },
   check: { width: 22, height: 22, borderRadius: 11, borderWidth: 1.5, borderColor: colors.inkMuted, alignItems: 'center', justifyContent: 'center' },
+  checkbox: { borderRadius: 5, borderColor: colors.inkSoft },
   pill: { backgroundColor: colors.card, borderRadius: radius.pill, paddingVertical: 12, paddingHorizontal: 16, marginBottom: 14 },
   note: { flexDirection: 'row', gap: 12, alignItems: 'flex-start', backgroundColor: colors.card, borderRadius: radius.md, padding: 14, marginBottom: 14 },
   scrim: { flex: 1, backgroundColor: colors.scrim, alignItems: 'center', justifyContent: 'center', padding: 26 },
