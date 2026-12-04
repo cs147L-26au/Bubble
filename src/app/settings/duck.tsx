@@ -70,7 +70,7 @@ export default function DuckDevice() {
         visible={ask}
         icon="bluetooth"
         title="Disconnect your duck?"
-        body="You'll need to pair it again to use it with Bubble."
+        body="You'll need to pair it again to use it with bubble."
         confirm="Disconnect"
         onCancel={() => setAsk(false)}
         onConfirm={async () => {

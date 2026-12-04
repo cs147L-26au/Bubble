@@ -416,7 +416,7 @@ export function BubbleProvider({ children }: { children: React.ReactNode }) {
         update((s) => ({ ...s, signals: mergeSignals(s.signals ?? [], [sig]) }), { signalId: sig.id });
       },
       linkDuck: async (deviceId, code) => {
-        if (!stateRef.current.user?.cloud) return { ok: false, error: 'Sign in to your Bubble account to link a duck.' };
+        if (!stateRef.current.user?.cloud) return { ok: false, error: 'Sign in to your bubble account to link a duck.' };
         try {
           const device = await claimDuck(deviceId, code);
           update((s) => ({ ...s, device, duck: { ...s.duck, connection: 'paired' } }), { duck: true });
@@ -432,7 +432,7 @@ export function BubbleProvider({ children }: { children: React.ReactNode }) {
       },
       loadDemoHistory: async () => {
         const u = stateRef.current.user;
-        if (!u?.cloud) return { ok: false, error: 'Sign in to your Bubble account first.' };
+        if (!u?.cloud) return { ok: false, error: 'Sign in to your bubble account first.' };
         try {
           await seedDemoHistory();
           const remote = await pullAll(u.id);

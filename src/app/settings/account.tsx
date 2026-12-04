@@ -98,11 +98,11 @@ export default function Account() {
       <Dialog
         visible={logout}
         icon="log-out"
-        title="Log out of Bubble?"
+        title="Log out of bubble?"
         body={
           cloud && user?.cloud
-            ? "You'll need to log in again to use Bubble. Your data stays saved in your account."
-            : "You'll need to set up Bubble again. This clears your data on this phone."
+            ? "You'll need to log in again to use bubble. Your data stays saved in your account."
+            : "You'll need to set up bubble again. This clears your data on this phone."
         }
         confirm="Log out"
         onCancel={() => setLogout(false)}

@@ -7,12 +7,12 @@ export default function Welcome() {
 
   return (
     <Screen style={st.content}>
-      <Image source={require('../../../assets/bubble-wordmark.png')} style={st.logo} resizeMode="cover" accessibilityLabel="Bubble" />
+      <Image source={require('../../../assets/bubble-wordmark.png')} style={st.logo} resizeMode="cover" accessibilityLabel="bubble" />
       <View style={st.hero}>
         <Image source={require('../../../assets/duck/welcome-duck.png')} style={st.duck} resizeMode="contain" />
       </View>
       <View style={st.intro}>
-        <Title centered title="Focus feels better together." highlight="together" subtitle="Meet Bubble, your friendly focus companion." />
+        <Title centered title="Focus feels better together." highlight="together" subtitle="Meet bubble, your friendly focus companion." />
       </View>
       <View style={st.actions}>
         <Button label="Create Account" onPress={() => router.push('/(onboarding)/account')} />

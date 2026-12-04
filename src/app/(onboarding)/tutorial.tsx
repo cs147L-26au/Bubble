@@ -139,7 +139,7 @@ export default function Tutorial() {
     </View>,
     // E7 · Settings preview
     <View key="e7">
-      <Title title="Make Bubble work for you" highlight="you" subtitle="Manage apps, schedules, and exceptions in Settings." />
+      <Title title="Make bubble work for you" highlight="you" subtitle="Manage apps, schedules, and exceptions in Settings." />
       <View style={st.grid}>
         <Tile icon="grid" label="Blocked apps" value={apps} unit={apps === 1 ? 'app' : 'apps'} />
         <Tile icon="clock" label="Focus hours" value={hours} unit="hrs/wk" />

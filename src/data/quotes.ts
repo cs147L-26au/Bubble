@@ -10,9 +10,9 @@ export interface Quote {
 
 const CACHE_KEY = 'bubble/quote';
 const FALLBACKS: Quote[] = [
-  { text: 'Small steps every day add up.', author: 'Bubble', fromApi: false },
-  { text: 'Rest is part of the work.', author: 'Bubble', fromApi: false },
-  { text: 'One focused hour beats three distracted ones.', author: 'Bubble', fromApi: false },
+  { text: 'Small steps every day add up.', author: 'bubble', fromApi: false },
+  { text: 'Rest is part of the work.', author: 'bubble', fromApi: false },
+  { text: 'One focused hour beats three distracted ones.', author: 'bubble', fromApi: false },
 ];
 
 export async function getDailyQuote(): Promise<Quote> {

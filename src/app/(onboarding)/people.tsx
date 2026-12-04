@@ -66,7 +66,7 @@ export default function People() {
       {access === 'denied' ? (
         <View style={st.noAccess}>
           <Badge icon="user" size={44} />
-          <Text style={[type.h2, st.noAccessTitle]}>Bubble can’t see your contacts</Text>
+          <Text style={[type.h2, st.noAccessTitle]}>bubble can’t see your contacts</Text>
           <Text style={[type.small, st.noAccessBody]}>You can still finish setup. Allow access in iOS Settings to choose people who can reach you.</Text>
           <View style={st.noAccessButton}>
             {/* Wizard of Oz: the app can't read contacts, but this is the real Settings deep link. */}

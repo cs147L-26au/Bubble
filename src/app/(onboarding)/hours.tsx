@@ -18,7 +18,7 @@ export default function Hours() {
         icon="calendar"
         tag="Recommended"
         title="Connect my calendar"
-        sub="Bubble plans focus time around your events"
+        sub="bubble plans focus time around your events"
         yellow
         onPress={() => router.push(`${base}/calendar` as never)}
       />

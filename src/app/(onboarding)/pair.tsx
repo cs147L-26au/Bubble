@@ -54,13 +54,13 @@ export default function Pair() {
     },
     'bluetooth-needed': {
       title: 'Bluetooth is needed to find your duck', hl: '',
-      sub: 'Your duck talks to your phone over Bluetooth. Turn it on for Bubble to keep pairing.',
+      sub: 'Your duck talks to your phone over Bluetooth. Turn it on for bubble to keep pairing.',
     },
     searching: {
       title: inSettings ? 'Pair another duck' : 'Looking for your duck…', hl: 'duck',
       sub: inSettings ? 'Keep the duck you want to pair nearby.' : 'Keep your duck nearby while we look.',
     },
-    found: { title: 'We found your duck!', hl: 'duck', sub: 'Bubble Duck is ready to be your focus buddy.' },
+    found: { title: 'We found your duck!', hl: 'duck', sub: 'Your bubble duck is ready to be your focus buddy.' },
     paired: { title: 'You’re paired!', hl: 'paired', sub: 'You and your duck are ready for a fresh start.' },
     name: { title: 'Name your duck', hl: 'duck', sub: 'This little one is yours now. What should we call it?' },
     adopted: {
@@ -172,7 +172,7 @@ export default function Pair() {
         visible={askBluetooth}
         icon="bluetooth"
         title="Allow Bluetooth?"
-        body="Bubble uses Bluetooth to find and pair with your nearby duck."
+        body="bubble uses Bluetooth to find and pair with your nearby duck."
         cancel="Not Now"
         confirm="Allow"
         onCancel={() => { setAskBluetooth(false); setPhase('bluetooth-needed'); }}

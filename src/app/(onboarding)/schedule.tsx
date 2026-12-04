@@ -66,7 +66,7 @@ export default function Schedule() {
   return (
     <Screen footer={footer}>
       <StepHeader step={inSettings ? undefined : 2} />
-      <Title title="Blocking times" highlight="times" subtitle="Tap a time to choose when Bubble blocks your apps." />
+      <Title title="Blocking times" highlight="times" subtitle="Tap a time to choose when bubble blocks your apps." />
       {blocks.length > 0 ? (
         <Group>
           {blocks.map((block) => (
@@ -95,7 +95,7 @@ export default function Schedule() {
         visible={ask}
         icon="clock"
         title="Save your schedule?"
-        body="Bubble will block your selected apps during these hours."
+        body="bubble will block your selected apps during these hours."
         cancel="Cancel"
         confirm="Save"
         onCancel={() => setAsk(false)}

@@ -22,7 +22,7 @@ const PROVIDERS: { id: string; name: string; sub: string; icon: IconName }[] = [
 /** C4 · Tomorrow's preview: a real event, Bubble's suggestion, and lunch (copy from the Figma). */
 const TOMORROW: { time: string; title: string; sub: string; suggested?: boolean }[] = [
   { time: '9 AM', title: 'CS 147 lecture', sub: '9:00 – 10:20 AM' },
-  { time: '10:30', title: 'Focus · 90 min', sub: 'Suggested by Bubble', suggested: true },
+  { time: '10:30', title: 'Focus · 90 min', sub: 'Suggested by bubble', suggested: true },
   { time: '12 PM', title: 'Lunch with Maya', sub: '12:00 – 1:00 PM' },
 ];
 
@@ -88,7 +88,7 @@ export default function Calendar() {
         </Group>
         <View style={st.privacy}>
           <Feather name="lock" size={14} color={colors.inkSoft} />
-          <Text style={[type.small, { flex: 1 }]}>Bubble only sees when you&apos;re busy, never event names, guests, or locations.</Text>
+          <Text style={[type.small, { flex: 1 }]}>bubble only sees when you&apos;re busy, never event names, guests, or locations.</Text>
         </View>
         {access}
       </Screen>
@@ -106,7 +106,7 @@ export default function Calendar() {
         }
       >
         <StepHeader />
-        <Title title="Connect your calendar" highlight="calendar" subtitle="Bubble can suggest focus time around your events." />
+        <Title title="Connect your calendar" highlight="calendar" subtitle="bubble can suggest focus time around your events." />
         <IconCard icon="calendar" />
         <Note icon="calendar">Requested access: read event times from the calendars you select. Choose Continue to see the permission dialog.</Note>
         {access}
@@ -151,7 +151,7 @@ export default function Calendar() {
       <Title
         title="Calendar connected"
         highlight="connected"
-        subtitle={inSettings ? 'Choose calendars to use. You can also set manual hours.' : 'Choose which calendars Bubble should plan around.'}
+        subtitle={inSettings ? 'Choose calendars to use. You can also set manual hours.' : 'Choose which calendars bubble should plan around.'}
       />
       <Group>
         {CALENDARS.map((c) => {

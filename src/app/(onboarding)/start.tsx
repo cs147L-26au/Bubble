@@ -11,7 +11,7 @@ export default function Start() {
   return (
     <Screen style={{ paddingHorizontal: 20, gap: 24 }}>
       <RoundButton icon="chevron-left" label="Back" size={44} onPress={() => router.back()} />
-      <Title title="Before we start" highlight="start" subtitle="A few small steps to make Bubble yours." />
+      <Title title="Before we start" highlight="start" subtitle="A few small steps to make bubble yours." />
       <Group style={{ borderRadius: 24, marginBottom: 0, paddingHorizontal: 2 }}>
         {STEPS.map((s, i) => (
           <View key={s} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 14 }}>
@@ -20,7 +20,7 @@ export default function Start() {
           </View>
         ))}
       </Group>
-      <Button label="Let’s set up Bubble" onPress={() => router.push('/(onboarding)/pair')} />
+      <Button label="Let’s set up bubble" onPress={() => router.push('/(onboarding)/pair')} />
     </Screen>
   );
 }

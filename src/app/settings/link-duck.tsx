@@ -32,7 +32,7 @@ export default function LinkDuck() {
       <Field label="Code" value={code} onChangeText={setCode} placeholder="16 letters and numbers" autoCapitalize="none" autoCorrect={false} />
       {busy ? <ActivityIndicator color={colors.ink} style={{ marginBottom: 12 }} /> : null}
       {error ? <Text style={[type.small, { color: colors.danger, marginBottom: 12 }]}>{error}</Text> : null}
-      <Note icon="wifi">Your duck needs Wi-Fi to send its signals. They show up in Bubble a moment later.</Note>
+      <Note icon="wifi">Your duck needs Wi-Fi to send its signals. They show up in bubble a moment later.</Note>
     </Screen>
   );
 }
