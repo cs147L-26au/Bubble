@@ -400,7 +400,7 @@ export function Row({
 
 export const Chevron = () => <Feather name="chevron-right" size={18} color={colors.ink} />;
 
-/** Grey pill with a centered line of text ("Health = focus + rest + consistency"). */
+/** Grey pill with a centered line of text ("Health = focus + rest + streak"). */
 export function Pill({ children }: { children: React.ReactNode }) {
   return (
     <View style={st.pill}>

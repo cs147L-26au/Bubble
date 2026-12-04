@@ -83,7 +83,7 @@ export default function Tutorial() {
     </View>,
     // E2 · A healthy balance
     <View key="e2">
-      <Title title="A healthy balance" highlight="balance" subtitle="Health combines focus, rest, and consistency. It’s about balance, not working more." />
+      <Title title="A healthy balance" highlight="balance" subtitle="Health combines focus, rest, and your streak. It’s about balance, not working more." />
       <View style={st.hero} accessible accessibilityLabel={`Duck health ${health.score} out of 100, ${health.mood}. ${say}`}>
         <Bubbles />
         <View style={{ flex: 1 }}>
@@ -111,7 +111,7 @@ export default function Tutorial() {
         <Tile small icon="moon" label="Rest" value={health.rest} unit="/100" />
         <Tile small icon="zap" label="Streak" value={health.streakDays} unit={streakUnit} />
       </View>
-      <Caption>Health = focus + rest + consistency</Caption>
+      <Caption>Health = focus + rest + streak</Caption>
     </View>,
     // E3 · Focus
     <View key="e3">
