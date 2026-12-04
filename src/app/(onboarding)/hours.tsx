@@ -4,11 +4,13 @@ import { Feather } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Badge, Button, IconName, Screen, StepHeader, Title, useInSettings } from '../../components/ui';
+import { useBubble } from '../../data/BubbleStore';
 import { colors, font, radius, type } from '../../theme';
 
 export default function Hours() {
   const router = useRouter();
   const inSettings = useInSettings();
+  const { state } = useBubble();
   const base = inSettings ? '/settings' : '/(onboarding)';
   return (
     <Screen footer={inSettings ? undefined : <Button label="Skip for Now" kind="text" onPress={() => router.push('/(onboarding)/apps')} />}>
@@ -17,7 +19,7 @@ export default function Hours() {
       <Choice
         icon="calendar"
         tag="Recommended"
-        title="Connect my calendar"
+        title={inSettings ? (state.settings.useCalendar ? 'Manage calendars' : 'Connect your calendar') : 'Connect my calendar'}
         sub="bubble plans focus time around your events"
         yellow
         onPress={() => router.push(`${base}/calendar` as never)}

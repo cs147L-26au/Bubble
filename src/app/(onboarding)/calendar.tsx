@@ -1,7 +1,7 @@
 // Step 2 · Focus hours by calendar: pick the provider (C3 "Choose your calendar"), confirm
 // access in the "Allow calendar access?" dialog, then choose which calendars Bubble plans
-// around (C4 "Calendar connected", with the Tomorrow preview). Opened from Settings the same
-// screens keep the older S5b/S5c layout, which the new Figma left unchanged.
+// around (C4 "Calendar connected", with the Tomorrow preview). Settings uses its
+// own connection entry screen and saves calendar choices before returning.
 import { Feather } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
@@ -98,17 +98,12 @@ export default function Calendar() {
   if (!connected) {
     return (
       <Screen
-        footer={
-          <>
-            <Button label="Continue" wide onPress={() => setAsk(true)} />
-            <Button label="Not Now" kind="text" onPress={() => router.back()} />
-          </>
-        }
+        footer={<Button label="Connect your calendar" wide onPress={() => setAsk(true)} />}
       >
         <StepHeader />
         <Title title="Connect your calendar" highlight="calendar" subtitle="bubble can suggest focus time around your events." />
         <IconCard icon="calendar" />
-        <Note icon="calendar">Requested access: read event times from the calendars you select. Choose Continue to see the permission dialog.</Note>
+        <Note icon="calendar">Requested access: read event times from the calendars you select.</Note>
         {access}
       </Screen>
     );
@@ -118,24 +113,14 @@ export default function Calendar() {
     <Screen
       footer={
         inSettings ? (
-          <>
-            <Button
-              label="Set Manual Hours Too"
-              wide
-              onPress={() => {
-                save();
-                router.push('/settings/schedule' as never);
-              }}
-            />
-            <Button
-              label="Continue"
-              kind="text"
-              onPress={() => {
-                save();
-                router.back();
-              }}
-            />
-          </>
+          <Button
+            label="Save"
+            wide
+            onPress={() => {
+              save();
+              router.back();
+            }}
+          />
         ) : (
           <Button
             label="Next: Set focus times"
@@ -151,7 +136,7 @@ export default function Calendar() {
       <Title
         title="Calendar connected"
         highlight="connected"
-        subtitle={inSettings ? 'Choose calendars to use. You can also set manual hours.' : 'Choose which calendars bubble should plan around.'}
+        subtitle="Choose which calendars bubble should plan around."
       />
       <Group>
         {CALENDARS.map((c) => {

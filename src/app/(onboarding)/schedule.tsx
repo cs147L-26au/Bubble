@@ -54,7 +54,7 @@ export default function Schedule() {
   const footer = inSettings ? (
     <>
       <Button label="Save" wide onPress={() => setAsk(true)} />
-      <Button label="Connect a calendar instead" kind="text" onPress={() => router.push('/settings/calendar' as never)} />
+      <Button label={state.settings.useCalendar ? 'Manage calendars' : 'Connect your calendar'} kind="text" onPress={() => router.push('/settings/calendar' as never)} />
     </>
   ) : (
     <>
