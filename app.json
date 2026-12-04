@@ -65,13 +65,13 @@
         }
       },
       "eas": {
-        "projectId": "de7d39d4-c7fb-4fd1-8210-61252398fcf2"
+        "projectId": "50139671-3a04-4f3c-8708-24c6b589ecd7"
       }
     },
     "runtimeVersion": "exposdk:58.0.0",
-    "owner": "quynhanh72",
+    "owner": "cs147l-26au",
     "updates": {
-      "url": "https://u.expo.dev/de7d39d4-c7fb-4fd1-8210-61252398fcf2"
+      "url": "https://u.expo.dev/50139671-3a04-4f3c-8708-24c6b589ecd7"
     }
   }
 }
