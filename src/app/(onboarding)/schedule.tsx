@@ -143,7 +143,7 @@ function BlockEditor({ initial, onSave, onDelete, onCancel }: {
               <Choice label="Weekdays" selected={block.days.length === 5 && WEEKDAYS.every((day) => block.days.includes(day))} onPress={() => setBlock({ ...block, days: WEEKDAYS })} />
               <Choice label="Every day" selected={block.days.length === 7} onPress={() => setBlock({ ...block, days: DAYS })} />
             </View>
-            {onDelete ? <Button label="Delete block" kind="text" onPress={onDelete} /> : null}
+            {onDelete ? <Button label="Delete block" kind="text" tone="danger" onPress={onDelete} /> : null}
           </ScrollView>
           <View style={st.actions}>
             <View style={st.action}><Button label="Cancel" kind="secondary" onPress={onCancel} /></View>

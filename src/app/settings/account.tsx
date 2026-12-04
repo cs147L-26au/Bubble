@@ -105,6 +105,7 @@ export default function Account() {
             : "You'll need to set up bubble again. This clears your data on this phone."
         }
         confirm="Log out"
+        confirmDanger={!(cloud && user?.cloud)}
         onCancel={() => setLogout(false)}
         onConfirm={async () => {
           setLogout(false);
@@ -117,18 +118,18 @@ export default function Account() {
         visible={erase}
         icon="trash-2"
         title="Delete your account?"
-        body="This permanently deletes your account, Pip’s history and your coins, and unpairs your duck. You can’t undo this."
-        cancel="Delete"
-        cancelDanger
-        confirm="Keep account"
-        onCancel={async () => {
+        body="This signs you out and clears bubble’s data from this phone. Any data saved in your online account stays there."
+        cancel="Keep account"
+        confirm="Delete"
+        confirmDanger
+        onCancel={() => setErase(false)}
+        onConfirm={async () => {
           // Wizard of Oz: a real build deletes the Supabase user with a service-role function.
           // Here the account is signed out and this phone is wiped.
           setErase(false);
           await actions.resetAll();
           router.replace('/(onboarding)/welcome');
         }}
-        onConfirm={() => setErase(false)}
       />
     </Screen>
   );

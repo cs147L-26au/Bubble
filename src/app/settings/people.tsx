@@ -8,12 +8,11 @@ export default function AllowFrom() {
     <ManageList
       title="Allow notifications from"
       highlight="from"
-      subtitle="These people can reach you during focus time. Tap to remove someone."
+      subtitle="Choose who can reach you during focus time. Changes save automatically."
       items={CONTACTS}
       selected={state.settings.allowedContactIds}
       onChange={actions.setAllowedContacts}
-      addLabel="Add people"
-      addHref="/settings/add-people"
+      search="Search contacts"
     />
   );
 }

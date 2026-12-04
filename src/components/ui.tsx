@@ -430,7 +430,7 @@ export function Dialog({
   confirm,
   onCancel,
   onConfirm,
-  cancelDanger,
+  confirmDanger,
   children,
 }: {
   visible: boolean;
@@ -441,8 +441,7 @@ export function Dialog({
   confirm: string;
   onCancel: () => void;
   onConfirm: () => void;
-  /** Destructive cancel label in red ("Delete" in "Delete your account?"). */
-  cancelDanger?: boolean;
+  confirmDanger?: boolean;
   children?: React.ReactNode;
 }) {
   return (
@@ -456,11 +455,11 @@ export function Dialog({
           <View style={{ flexDirection: 'row', gap: 10, marginTop: 20, alignSelf: 'stretch' }}>
             {cancel !== false && (
               <View style={{ flex: 1 }}>
-                <Button label={cancel} kind="secondary" tone={cancelDanger ? 'danger' : undefined} wide onPress={onCancel} />
+                <Button label={cancel} kind={confirmDanger ? 'primary' : 'secondary'} wide onPress={onCancel} />
               </View>
             )}
             <View style={{ flex: 1 }}>
-              <Button label={confirm} wide onPress={onConfirm} />
+              <Button label={confirm} kind={confirmDanger ? 'secondary' : 'primary'} tone={confirmDanger ? 'danger' : undefined} wide onPress={onConfirm} />
             </View>
           </View>
         </View>

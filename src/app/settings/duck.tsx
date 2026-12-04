@@ -76,6 +76,7 @@ export default function DuckDevice() {
         title="Disconnect your duck?"
         body="You'll need to pair it again to use it with bubble."
         confirm="Disconnect"
+        confirmDanger
         onCancel={() => setAsk(false)}
         onConfirm={async () => {
           setAsk(false);
