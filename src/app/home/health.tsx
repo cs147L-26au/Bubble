@@ -56,7 +56,7 @@ export default function Health() {
         onConfirm={closeHealthHelp}
       >
         <ScrollView style={st.helpScroll} contentContainerStyle={st.helpContent}>
-          <Text style={type.body}>Your duck’s health reflects a balance of focus, rest, and streak.</Text>
+          <Text style={type.body}>Your duck’s health reflects a balance of focus, rest, and your streak.</Text>
           <Text style={type.body}><Text style={type.label}>Focus. </Text>Spending more of each planned session focused helps your score. Recent sessions count more, so getting back on track helps.</Text>
           <Text style={type.body}><Text style={type.label}>Rest. </Text>Docking your phone for sleep and daytime screen breaks helps. Docking for sleep after midnight can lower rest. Focusing more than six hours in a day also lowers rest, even without dock data.</Text>
           <Text style={type.body}><Text style={type.label}>Streak. </Text>On consecutive days, focus for at least 60% of one planned session to build a streak bonus. A gap breaks the streak.</Text>
