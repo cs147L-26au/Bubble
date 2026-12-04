@@ -5,8 +5,10 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import AppIcon from '../../components/AppIcon';
 import { Button, Check, Dialog, Screen, StepHeader, Title, useInSettings } from '../../components/ui';
 import { useBubble } from '../../data/BubbleStore';
-import { BLOCKABLE } from '../../data/sampleData';
+import { BLOCKABLE, EXTRA_BLOCKABLE } from '../../data/sampleData';
 import { colors, radius, type } from '../../theme';
+
+const EXTRA_APP_IDS = new Set(EXTRA_BLOCKABLE.map((app) => app.id));
 
 export default function Block() {
   const router = useRouter();
@@ -16,10 +18,13 @@ export default function Block() {
   const [showSkip, setShowSkip] = useState(false);
   const blocking = selected.length > 0;
 
-  // Apps added on "Add an app" (C1b) are saved straight away, so pick them up on the way back.
+  // Refresh the apps edited on "Add an app" without discarding draft tile choices.
   useFocusEffect(
     useCallback(() => {
-      setSelected(state.settings.blockedAppIds);
+      setSelected((current) => [
+        ...current.filter((id) => !EXTRA_APP_IDS.has(id)),
+        ...state.settings.blockedAppIds.filter((id) => EXTRA_APP_IDS.has(id)),
+      ]);
     }, [state.settings.blockedAppIds]),
   );
 
@@ -65,7 +70,7 @@ export default function Block() {
             >
               <View style={st.tileTop}>
                 <AppIcon id={a.id} />
-                <Check on={on} />
+                <Check on={on} square />
               </View>
               <Text style={[type.label, { fontSize: 14 }]}>{a.name}</Text>
             </Pressable>

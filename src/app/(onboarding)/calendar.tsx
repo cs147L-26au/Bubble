@@ -119,7 +119,7 @@ export default function Calendar() {
         </Group>
         <View style={st.privacy}>
           <Feather name="lock" size={14} color={colors.inkSoft} />
-          <Text style={[type.small, { flex: 1 }]}>Bubble only sees when you&apos;re busy, never event names, guests, or locations.</Text>
+          <Text style={[type.small, { flex: 1 }]}>bubble only sees when you&apos;re busy, never event names, guests, or locations.</Text>
         </View>
         {loading}
         {deniedNote}
@@ -131,17 +131,12 @@ export default function Calendar() {
   if (!connected) {
     return (
       <Screen
-        footer={
-          <>
-            <Button label="Continue" wide onPress={() => setAsk(true)} />
-            <Button label="Not Now" kind="text" onPress={() => router.back()} />
-          </>
-        }
+        footer={<Button label="Connect your calendar" wide onPress={() => setAsk(true)} />}
       >
         <StepHeader />
-        <Title title="Connect your calendar" highlight="calendar" subtitle="Bubble can suggest focus time around your events." />
+        <Title title="Connect your calendar" highlight="calendar" subtitle="bubble can suggest focus time around your events." />
         <IconCard icon="calendar" />
-        <Note icon="calendar">Requested access: read event times from the calendars you select. Choose Continue to see the permission dialog.</Note>
+        <Note icon="calendar">Requested access: read event times from the calendars you select. Choose “Connect your calendar” to see the permission dialog.</Note>
         {loading}
         {deniedNote}
         {access}
@@ -153,24 +148,14 @@ export default function Calendar() {
     <Screen
       footer={
         inSettings ? (
-          <>
-            <Button
-              label="Set Manual Hours Too"
-              wide
-              onPress={() => {
-                save();
-                router.push('/settings/schedule' as never);
-              }}
-            />
-            <Button
-              label="Continue"
-              kind="text"
-              onPress={() => {
-                save();
-                router.back();
-              }}
-            />
-          </>
+          <Button
+            label="Save"
+            wide
+            onPress={() => {
+              save();
+              router.back();
+            }}
+          />
         ) : (
           <Button
             label="Next: Set focus times"
@@ -186,7 +171,7 @@ export default function Calendar() {
       <Title
         title="Calendar connected"
         highlight="connected"
-        subtitle={inSettings ? 'Choose calendars to use. You can also set manual hours.' : 'Choose which calendars Bubble should plan around.'}
+        subtitle="Choose which calendars bubble should plan around."
       />
       <Group>
         {calendars.length === 0 ? <Row label="No calendars on this phone" sub="Add one in the Calendar app, or set hours yourself." /> : null}

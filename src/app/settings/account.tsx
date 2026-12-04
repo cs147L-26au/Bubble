@@ -100,13 +100,14 @@ export default function Account() {
       <Dialog
         visible={logout}
         icon="log-out"
-        title="Log out of Bubble?"
+        title="Log out of bubble?"
         body={
           cloud && user?.cloud
-            ? "You'll need to log in again to use Bubble. Your data stays saved in your account."
-            : "You'll need to set up Bubble again. This clears your data on this phone."
+            ? "You'll need to log in again to use bubble. Your data stays saved in your account."
+            : "You'll need to set up bubble again. This clears your data on this phone."
         }
         confirm="Log out"
+        confirmDanger={!(cloud && user?.cloud)}
         onCancel={() => setLogout(false)}
         onConfirm={async () => {
           setLogout(false);
@@ -120,17 +121,17 @@ export default function Account() {
         icon="trash-2"
         title="Delete your account?"
         body="This permanently deletes your account, Pip’s history and your coins, and unpairs your duck. You can’t undo this."
-        cancel="Delete"
-        cancelDanger
-        confirm="Keep account"
-        onCancel={async () => {
+        cancel="Keep account"
+        confirm="Delete"
+        confirmDanger
+        onCancel={() => setErase(false)}
+        onConfirm={async () => {
           // Deletes the Supabase account and everything in it (delete-account Edge Function), then this phone.
           setErase(false);
           const r = await actions.deleteAccount();
           if (!r.ok) return setDeleteError(r.error);
           router.replace('/(onboarding)/welcome');
         }}
-        onConfirm={() => setErase(false)}
       />
     </Screen>
   );

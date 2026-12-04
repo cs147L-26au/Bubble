@@ -91,13 +91,14 @@ export default function Settings() {
         icon="lock"
         title="Turn off blocking?"
         body={`${offCount ? `Your ${offCount} apps` : 'Your blocked apps'} will open right away. Using them during your blocked hours lowers ${duck}’s health.`}
-        cancel="Turn off"
-        confirm="Keep blocking"
-        onCancel={() => {
+        cancel="Keep blocking"
+        confirm="Turn off"
+        confirmDanger
+        onCancel={() => setAskOff(false)}
+        onConfirm={() => {
           setAskOff(false);
           actions.setBlockingEnabled(false);
         }}
-        onConfirm={() => setAskOff(false)}
       />
     </ScrollView>
   );

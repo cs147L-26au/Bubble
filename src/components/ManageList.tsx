@@ -22,6 +22,7 @@ export function ManageList({
   onChange,
   addLabel,
   addHref,
+  search,
 }: {
   title: string;
   highlight: string;
@@ -29,36 +30,49 @@ export function ManageList({
   items: Item[];
   selected: string[];
   onChange: (ids: string[]) => void;
-  addLabel: string;
-  addHref: string;
-}) {
+} & (
+  | { addLabel: string; addHref: string; search?: never }
+  | { addLabel?: never; addHref?: never; search: string }
+)) {
   const router = useRouter();
   const [removed, setRemoved] = useState<Item | null>(null);
+  const [query, setQuery] = useState('');
   const dismiss = useCallback(() => setRemoved(null), []);
   const chosen = selected.map((id) => items.find((i) => i.id === id)).filter(Boolean) as Item[];
+  const shown = search ? items.filter((item) => item.name.toLowerCase().includes(query.trim().toLowerCase())) : chosen;
+
+  const toggle = (item: Item) => {
+    if (selected.includes(item.id)) {
+      onChange(selected.filter((id) => id !== item.id));
+      setRemoved(item);
+    } else {
+      onChange([...selected, item.id]);
+      if (removed?.id === item.id) dismiss();
+    }
+  };
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      <Screen footer={<Button label={addLabel} kind="secondary" icon="plus" wide onPress={() => router.push(addHref as never)} />}>
+      <Screen footer={addHref ? <Button label={addLabel} kind="secondary" icon="plus" wide onPress={() => router.push(addHref as never)} /> : undefined}>
         <StepHeader />
         <Title title={title} highlight={highlight} subtitle={subtitle} />
-        {chosen.length ? (
+        {search ? <SearchBox value={query} onChangeText={setQuery} placeholder={search} /> : null}
+        {shown.length ? (
           <Group>
-            {chosen.map((i) => (
+            {shown.map((i) => (
               <Row
                 key={i.id}
                 left={<Badge icon={i.icon} letter={i.icon ? undefined : i.name[0]} size={28} />}
                 label={i.name}
-                right={<Check on />}
-                onPress={() => {
-                  onChange(selected.filter((x) => x !== i.id));
-                  setRemoved(i);
-                }}
+                role={search ? 'checkbox' : 'button'}
+                selected={selected.includes(i.id)}
+                right={<Check on={selected.includes(i.id)} square={!!search} />}
+                onPress={() => toggle(i)}
               />
             ))}
           </Group>
         ) : (
-          <Text style={type.body}>Nothing here yet. Tap “{addLabel}” to choose.</Text>
+          <Text style={type.body}>{search ? 'No contacts match your search.' : `Nothing here yet. Tap “${addLabel}” to choose.`}</Text>
         )}
       </Screen>
       {removed ? (
@@ -83,6 +97,7 @@ export function Picker({
   items,
   selected,
   onDone,
+  squareChecks = false,
 }: {
   title: string;
   highlight: string;
@@ -91,6 +106,7 @@ export function Picker({
   items: Item[];
   selected: string[];
   onDone: (ids: string[]) => void;
+  squareChecks?: boolean;
 }) {
   const router = useRouter();
   const [ids, setIds] = useState(selected);
@@ -115,7 +131,7 @@ export function Picker({
               selected={on}
               left={<Badge icon={i.icon} letter={i.icon ? undefined : i.name[0]} size={28} />}
               label={i.name}
-              right={<Check on={on} />}
+              right={<Check on={on} square={squareChecks} />}
               onPress={() => setIds((x) => (on ? x.filter((y) => y !== i.id) : [...x, i.id]))}
             />
           );

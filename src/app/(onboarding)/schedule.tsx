@@ -34,7 +34,7 @@ export default function Schedule() {
 
   const next = () => {
     if (inSettings) router.back();
-    else router.push('/(onboarding)/people');
+    else router.push('/(onboarding)/apps');
   };
 
   /** Save + leave, once the "Save your schedule?" dialog is confirmed. */
@@ -54,7 +54,7 @@ export default function Schedule() {
   const footer = inSettings ? (
     <>
       <Button label="Save" wide onPress={() => setAsk(true)} />
-      <Button label="Connect a calendar instead" kind="text" onPress={() => router.push('/settings/calendar' as never)} />
+      <Button label={state.settings.useCalendar ? 'Manage calendars' : 'Connect your calendar'} kind="text" onPress={() => router.push('/settings/calendar' as never)} />
     </>
   ) : (
     <>
@@ -66,7 +66,7 @@ export default function Schedule() {
   return (
     <Screen footer={footer}>
       <StepHeader step={inSettings ? undefined : 2} />
-      <Title title="Blocking times" highlight="times" subtitle="Tap a time to choose when Bubble blocks your apps." />
+      <Title title="Blocking times" highlight="times" subtitle="Tap a time to choose when bubble blocks your apps." />
       {blocks.length > 0 ? (
         <Group>
           {blocks.map((block) => (
@@ -95,7 +95,7 @@ export default function Schedule() {
         visible={ask}
         icon="clock"
         title="Save your schedule?"
-        body="Bubble will block your selected apps during these hours."
+        body="bubble will block your selected apps during these hours."
         cancel="Cancel"
         confirm="Save"
         onCancel={() => setAsk(false)}
@@ -143,7 +143,7 @@ function BlockEditor({ initial, onSave, onDelete, onCancel }: {
               <Choice label="Weekdays" selected={block.days.length === 5 && WEEKDAYS.every((day) => block.days.includes(day))} onPress={() => setBlock({ ...block, days: WEEKDAYS })} />
               <Choice label="Every day" selected={block.days.length === 7} onPress={() => setBlock({ ...block, days: DAYS })} />
             </View>
-            {onDelete ? <Button label="Delete block" kind="text" onPress={onDelete} /> : null}
+            {onDelete ? <Button label="Delete block" kind="text" tone="danger" onPress={onDelete} /> : null}
           </ScrollView>
           <View style={st.actions}>
             <View style={st.action}><Button label="Cancel" kind="secondary" onPress={onCancel} /></View>
