@@ -1,24 +1,25 @@
 // Step 1 · Pair, name, and adopt a duck without leaving the setup step.
-// Bluetooth and discovery remain Wizard of Oz; Settings keeps its shorter Done flow.
+// Demo discovery is simulated. Physical ducks use the Wi-Fi link flow.
 
 import { Feather } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Keyboard, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Easing, Keyboard, Pressable, StyleSheet, Text, View } from 'react-native';
 import Duck from '../../components/Duck';
 import { Button, Dialog, Field, Screen, StepHeader, Title, useInSettings } from '../../components/ui';
 import { useBubble } from '../../data/BubbleStore';
 import { colors, font, radius, type } from '../../theme';
 
-type Phase = 'intro' | 'bluetooth-needed' | 'searching' | 'found' | 'paired' | 'name' | 'adopted' | 'lost' | 'rescan';
+type Phase = 'intro' | 'demo-paused' | 'searching' | 'found' | 'paired' | 'name' | 'adopted' | 'lost' | 'rescan';
 const SUGGESTIONS = ['Pip', 'Sunny', 'Waddles', 'Nugget'];
 
 export default function Pair() {
   const router = useRouter();
-  const { state, actions } = useBubble();
+  const { state, actions, cloud } = useBubble();
   const inSettings = useInSettings();
   const [phase, setPhase] = useState<Phase>(inSettings ? 'rescan' : 'intro');
-  const [askBluetooth, setAskBluetooth] = useState(false);
+  const [askDemo, setAskDemo] = useState(false);
+  const [helpFrom, setHelpFrom] = useState<Phase>('intro');
   const [name, setName] = useState(state.duck.name || 'Pip');
   const [adoptedAt, setAdoptedAt] = useState(() => new Date());
 
@@ -29,11 +30,15 @@ export default function Pair() {
   }, [phase]);
 
   const onward = () => (inSettings ? router.back() : router.push('/(onboarding)/block'));
+  const showHelp = () => {
+    setHelpFrom(phase);
+    setPhase('lost');
+  };
   const back = () => {
     if (phase === 'intro' || (inSettings && phase === 'rescan')) return router.back();
     const previous: Partial<Record<Phase, Phase>> = {
-      'bluetooth-needed': 'intro', searching: inSettings ? 'rescan' : 'intro', found: 'searching',
-      paired: 'found', name: 'paired', adopted: 'name', lost: 'searching', rescan: 'found',
+      'demo-paused': 'intro', searching: inSettings ? 'rescan' : 'intro', found: 'searching',
+      paired: 'found', name: 'paired', adopted: 'name', lost: helpFrom, rescan: 'found',
     };
     Keyboard.dismiss();
     setPhase(previous[phase] ?? 'intro');
@@ -47,18 +52,52 @@ export default function Pair() {
     setPhase('adopted');
   };
 
-  const copy: Record<Phase, { title: string; hl: string; sub: string }> = {
+  if (phase === 'lost') {
+    const canLink = cloud && state.user?.cloud;
+    return (
+      <Screen footer={
+        state.device ? (
+          <Button label={inSettings ? 'Done' : 'Continue'} onPress={() => inSettings ? onward() : setPhase('name')} />
+        ) : (
+          <>
+            {canLink ? <Button label="Try Wi-Fi linking" onPress={() => router.push('/settings/link-duck')} /> : null}
+            <Button label="Retry demo pairing" kind={canLink ? 'secondary' : undefined} onPress={() => setPhase('searching')} />
+            <Button label="Continue without pairing" kind="text" onPress={onward} />
+          </>
+        )
+      }>
+        <StepHeader step={inSettings ? undefined : 1} onBack={back} />
+        {state.device ? (
+          <Title title="Your duck is linked" highlight="linked" subtitle="It can send updates to bubble once it checks in over Wi-Fi." />
+        ) : (
+          <>
+            <Title title="Trouble connecting?" highlight="connecting" subtitle="To connect your physical duck, check these steps." />
+            <View style={st.checklist}>
+              <Text style={type.body}>1. Sign in to your bubble account.</Text>
+              <Text style={type.body}>2. Check the sticker under your duck and enter its exact ID and code.</Text>
+              <Text style={type.body}>3. Make sure your duck has Wi-Fi so it can send updates after linking.</Text>
+              <Text style={type.body}>If your duck is linked to another account, unlink it from that account first.</Text>
+            </View>
+            <Text style={type.body}>You can still start focus sessions on your phone. Without a linked duck, its button can’t start or end sessions, and bubble won’t get sleep or screen-break data from it.</Text>
+            <Text style={[type.body, st.linkLater]}>To link later, sign in and go to Settings → Duck &amp; device → Link your duck over Wi-Fi.</Text>
+          </>
+        )}
+      </Screen>
+    );
+  }
+
+  const copy = {
     intro: {
       title: 'Meet your duck', hl: 'duck',
       sub: 'Your duck is a reflection of your digital habits. Healthy digital habits = a healthy duck.',
     },
-    'bluetooth-needed': {
-      title: 'Bluetooth is needed to find your duck', hl: '',
-      sub: 'Your duck talks to your phone over Bluetooth. Turn it on for bubble to keep pairing.',
+    'demo-paused': {
+      title: 'Demo pairing paused', hl: 'paused',
+      sub: 'You can retry the demo or get help connecting a physical duck.',
     },
     searching: {
-      title: inSettings ? 'Pair another duck' : 'Looking for your duck…', hl: 'duck',
-      sub: inSettings ? 'Keep the duck you want to pair nearby.' : 'Keep your duck nearby while we look.',
+      title: 'Looking for your demo duck…', hl: 'duck',
+      sub: 'For a physical duck, use Wi-Fi linking.',
     },
     found: { title: 'We found your duck!', hl: 'duck', sub: 'Your bubble duck is ready to be your focus buddy.' },
     paired: { title: 'You’re paired!', hl: 'paired', sub: 'You and your duck are ready for a fresh start.' },
@@ -67,29 +106,34 @@ export default function Pair() {
       title: `${state.duck.name} is officially yours!`, hl: 'yours',
       sub: `${state.duck.name} is now yours to take care of. When your digital habits are healthy, ${state.duck.name} is too.`,
     },
-    lost: { title: 'Can’t find your duck?', hl: 'duck', sub: 'That’s okay. Bring it closer and try again.' },
-    rescan: { title: 'Pair another duck', hl: 'duck', sub: 'Keep the duck you want to pair nearby.' },
+    rescan: { title: 'Pair another demo duck', hl: 'duck', sub: 'For a physical duck, use Wi-Fi linking.' },
   };
   const c = copy[phase];
   const rings = phase === 'searching' || phase === 'rescan';
-  const faded = phase === 'lost' || phase === 'bluetooth-needed';
-  const duckSize = rings ? 120 : phase === 'name' ? 128 : phase === 'adopted' ? 138 : phase === 'intro' || phase === 'bluetooth-needed' ? 168 : 156;
+  const faded = phase === 'demo-paused';
+  const duckSize = rings ? 120 : phase === 'name' ? 128 : phase === 'adopted' ? 138 : phase === 'intro' || phase === 'demo-paused' ? 168 : 156;
   const adoptionDate = adoptedAt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 
   const footer =
     phase === 'intro' ? (
-      <Button label="Start Pairing" onPress={() => setAskBluetooth(true)} />
-    ) : phase === 'bluetooth-needed' ? (
       <>
-        <Button label="Open iOS Settings" onPress={() => { void Linking.openSettings().catch(() => setAskBluetooth(true)); }} />
-        <Button label="Try again" kind="text" onPress={() => setAskBluetooth(true)} />
+        <Button label="Start demo pairing" onPress={() => setAskDemo(true)} />
+        <Button label="Trouble connecting?" kind="text" onPress={showHelp} />
+      </>
+    ) : phase === 'demo-paused' ? (
+      <>
+        <Button label="Try again" onPress={() => setAskDemo(true)} />
+        <Button label="Trouble connecting?" kind="text" onPress={showHelp} />
       </>
     ) : phase === 'searching' ? (
-      <Pressable accessibilityRole="link" onPress={() => setPhase('lost')} style={st.searchLink} hitSlop={8}>
-        <Text style={st.searchLinkText}>Can’t find your duck?</Text>
+      <Pressable accessibilityRole="button" onPress={showHelp} style={st.searchLink} hitSlop={8}>
+        <Text style={st.searchLinkText}>Trouble connecting?</Text>
       </Pressable>
     ) : phase === 'rescan' ? (
-      <Button label="Scan Again" onPress={() => setPhase('searching')} />
+      <>
+        <Button label="Scan Again" onPress={() => setPhase('searching')} />
+        <Button label="Trouble connecting?" kind="text" onPress={showHelp} />
+      </>
     ) : phase === 'found' ? (
       <>
         <Button label="Pair This Duck" onPress={() => { actions.setDuckConnection('paired'); setPhase('paired'); }} />
@@ -132,7 +176,7 @@ export default function Pair() {
         </View>
         <Button label={`Adopt ${name.trim() || 'Pip'}`} disabled={!name.trim()} onPress={adopt} />
       </>
-    ) : phase === 'adopted' ? (
+    ) : (
       <>
         <View style={st.certificate}>
           <Text style={[type.caption, st.certificateHeading]}>ADOPTION CERTIFICATE</Text>
@@ -149,8 +193,6 @@ export default function Pair() {
         </View>
         <Button label="Continue to Focus Setup" onPress={onward} />
       </>
-    ) : (
-      <Button label="Try Again" onPress={() => setPhase('searching')} />
     );
 
   return (
@@ -169,14 +211,14 @@ export default function Pair() {
         ) : null}
       </View>
       <Dialog
-        visible={askBluetooth}
-        icon="bluetooth"
-        title="Allow Bluetooth?"
-        body="bubble uses Bluetooth to find and pair with your nearby duck."
+        visible={askDemo}
+        icon="search"
+        title="Try demo pairing?"
+        body="This demo simulates finding a duck. To link a physical duck over Wi-Fi, choose Trouble connecting?"
         cancel="Not Now"
-        confirm="Allow"
-        onCancel={() => { setAskBluetooth(false); setPhase('bluetooth-needed'); }}
-        onConfirm={() => { setAskBluetooth(false); setPhase('searching'); }}
+        confirm="Start demo"
+        onCancel={() => { setAskDemo(false); setPhase('demo-paused'); }}
+        onConfirm={() => { setAskDemo(false); setPhase('searching'); }}
       />
     </Screen>
   );
@@ -215,6 +257,8 @@ function Rings({ grey }: { grey: boolean }) {
 
 const st = StyleSheet.create({
   content: { paddingHorizontal: 20, paddingBottom: 0 },
+  checklist: { backgroundColor: colors.card, borderRadius: radius.lg, padding: 16, gap: 8, marginBottom: 16 },
+  linkLater: { marginTop: 10 },
   hero: { flex: 1, minHeight: 180, alignItems: 'center', justifyContent: 'center' },
   fadedDuck: { opacity: 0.45 },
   rings: { position: 'absolute', alignItems: 'center', justifyContent: 'center', width: '100%', height: '100%' },
