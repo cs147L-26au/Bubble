@@ -138,10 +138,11 @@ export default function MyDuck() {
                 onConfirm: close,
               }
             : {
-                title: 'Are you sure you want to buy this product?',
-                body: `Your current balance is ${coins} coins.`,
+                // HE #53: the dialog repeats the exact price from the Buy button.
+                title: `Buy ${sheet?.item.name ?? 'this item'} for ${sheet?.item.price ?? 0} coins?`,
+                body: `You have ${coins} coins. After buying you’ll have ${Math.max(0, coins - (sheet?.item.price ?? 0))}.`,
                 cancel: 'Cancel',
-                confirm: 'Yes! Buy',
+                confirm: `Buy · ${sheet?.item.price ?? 0} coins`,
                 onCancel: close,
                 onConfirm: () => {
                   if (!sheet) return;

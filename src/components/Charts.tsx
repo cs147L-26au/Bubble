@@ -1,4 +1,5 @@
 // Small charts used by the score screens and Progress (lavender card, indigo bars).
+// Every bar shows its value (HE #39, #47), and the whole chart reads as one sentence to VoiceOver (HE #59).
 import { Text, View } from 'react-native';
 import { colors, font, radius } from '../theme';
 
@@ -10,6 +11,8 @@ export function BarCard({
   valueLabel,
   ghost,
   height = 110,
+  format = (v: number) => `${Math.round(v)}`,
+  unit = '',
   children,
 }: {
   title?: string;
@@ -19,14 +22,18 @@ export function BarCard({
   valueLabel?: string; // bubble over the last bar
   ghost?: number[];    // outlined bars behind (last period)
   height?: number;
+  format?: (v: number) => string; // value shown above each bar
+  unit?: string;                  // spoken after each value, e.g. "points"
   children?: React.ReactNode;
 }) {
   const max = Math.max(1, ...values, ...(ghost ?? []));
+  const summary = `${title ? `${title}. ` : ''}${labels.map((l, i) => `${l}: ${format(values[i] ?? 0)}${unit ? ` ${unit}` : ''}`).join(', ')}.`
+    + (ghost ? ` Outlined bars show the period before.` : '');
   return (
     <View style={{ backgroundColor: colors.lavender, borderRadius: radius.lg, padding: 16, marginBottom: 14 }}>
       {title ? <Text style={{ fontFamily: font.semibold, fontSize: 15, color: colors.ink, marginBottom: 8 }}>{title}</Text> : null}
       {children}
-      <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', height: height + 24 }}>
+      <View accessible accessibilityRole="image" accessibilityLabel={summary} style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', height: height + 40 }}>
         {values.map((v, i) => {
           const last = highlightLast && i === values.length - 1;
           return (
@@ -35,9 +42,11 @@ export function BarCard({
                 <View style={{ backgroundColor: colors.ink, borderRadius: 8, paddingHorizontal: 6, paddingVertical: 2, marginBottom: 4 }}>
                   <Text style={{ color: colors.white, fontFamily: font.semibold, fontSize: 10 }}>{valueLabel}</Text>
                 </View>
-              ) : null}
+              ) : (
+                <Text style={{ fontFamily: font.semibold, fontSize: 11, color: colors.ink, marginBottom: 4 }}>{v > 0 ? format(v) : '0'}</Text>
+              )}
               <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 3 }}>
-                {ghost ? <View style={{ width: 12, height: Math.max(6, (ghost[i] / max) * height), borderRadius: 6, borderWidth: 1.5, borderColor: colors.inkMuted, backgroundColor: colors.white }} /> : null}
+                {ghost ? <View style={{ width: 12, height: Math.max(6, (ghost[i] / max) * height), borderRadius: 6, borderWidth: 1.5, borderColor: colors.inkSoft, backgroundColor: colors.white }} /> : null}
                 <View
                   style={{
                     width: ghost ? 12 : 16,
@@ -55,7 +64,7 @@ export function BarCard({
       </View>
       <View style={{ flexDirection: 'row', marginTop: 6 }}>
         {labels.map((l, i) => (
-          <Text key={i} style={{ flex: 1, textAlign: 'center', fontFamily: i === labels.length - 1 && highlightLast ? font.semibold : font.regular, fontSize: 10, color: colors.inkSoft }}>
+          <Text key={i} style={{ flex: 1, textAlign: 'center', fontFamily: i === labels.length - 1 && highlightLast ? font.semibold : font.regular, fontSize: 11, color: colors.ink }}>
             {l}
           </Text>
         ))}

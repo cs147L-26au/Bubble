@@ -40,8 +40,8 @@ export const type = {
   h2: { fontFamily: font.semibold, fontSize: 18, lineHeight: 24, color: colors.ink },
   body: { fontFamily: font.regular, fontSize: 15, lineHeight: 21, color: colors.inkSoft },
   label: { fontFamily: font.medium, fontSize: 15, lineHeight: 20, color: colors.ink },
-  small: { fontFamily: font.regular, fontSize: 13, lineHeight: 18, color: colors.inkSoft },
-  caption: { fontFamily: font.medium, fontSize: 12, lineHeight: 16, color: colors.inkMuted, letterSpacing: 0.6 },
+  small: { fontFamily: font.regular, fontSize: 14, lineHeight: 19, color: colors.inkSoft },
+  caption: { fontFamily: font.medium, fontSize: 13, lineHeight: 17, color: colors.inkSoft, letterSpacing: 0.6 },
   stat: { fontFamily: font.regular, fontSize: 34, lineHeight: 40, color: colors.ink },
   bigStat: { fontFamily: font.regular, fontSize: 56, lineHeight: 62, color: colors.ink },
 };

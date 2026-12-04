@@ -47,7 +47,7 @@ export default function Focus() {
           </Group>
         </>
       ) : null}
-      <BarCard title="Last 7 days" values={week} labels={lastDays(7)} valueLabel={`${today.focus}`} />
+      <BarCard title="Last 7 days" unit="points" values={week} labels={lastDays(7)} valueLabel={`${today.focus}`} />
     </Screen>
   );
 }

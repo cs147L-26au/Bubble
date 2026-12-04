@@ -35,7 +35,7 @@ export default function Rest() {
           <Row label="Phone after midnight" right={<B>{formatDuration(today.latePhoneMinutes ?? 0)}</B>} />
         </Group>
       )}
-      <BarCard title="Last 7 days" values={week} labels={lastDays(7)} valueLabel={`${today.rest}`} />
+      <BarCard title="Last 7 days" unit="points" values={week} labels={lastDays(7)} valueLabel={`${today.rest}`} />
     </Screen>
   );
 }

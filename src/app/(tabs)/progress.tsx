@@ -13,6 +13,8 @@ import { formatDuration } from '../../data/format';
 import { colors, font, radius, type } from '../../theme';
 
 type Range = 'week' | 'month' | '3months';
+/** Bar labels: "45m", "2.5h". */
+const formatShort = (m: number) => (m >= 60 ? `${Math.round(m / 6) / 10}h` : `${Math.round(m)}m`);
 const sum = (a: number[]) => a.reduce((x, y) => x + y, 0);
 const pct = (a: number, b: number) => (b ? Math.round(((a - b) / b) * 100) : 0);
 const monthName = (offset: number) => {
@@ -78,7 +80,7 @@ export default function Progress() {
         ))}
       </View>
 
-      <BarCard {...chart} height={100}>
+      <BarCard {...chart} height={100} format={formatShort} unit="">
         <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', marginBottom: 6 }}>
           <Text style={[type.stat, { fontSize: 30 }]}>{formatDuration(total)}</Text>
           <Text style={[type.small, { fontSize: 11, marginBottom: 6 }]}>{totalLabel}</Text>
@@ -102,7 +104,25 @@ export default function Progress() {
           onPress={() => router.push('/home/streak')}
         />
       </View>
+
+      {/* HE #40: one key for what moves each score. All scores are 0–100 except Streak (days). */}
+      <View style={st.legend} accessible accessibilityLabel="How your scores work. Focus: up when you finish focus blocks, down when you open blocked apps. Rest: up with sleep and screen breaks on your duck. Streak: days in a row you hit your focus goal. Duck health blends all three; 75 to 100 is healthy, 50 to 74 okay, under 50 needs care.">
+        <Text style={[type.label, { marginBottom: 8 }]}>How your scores work</Text>
+        <Legend icon="target" text="Focus (0–100): goes up when you finish focus blocks, down when you open blocked apps." />
+        <Legend icon="moon" text="Rest (0–100): goes up with sleep and screen breaks on your duck." />
+        <Legend icon="zap" text="Streak (days): days in a row you hit your focus goal." />
+        <Legend icon="heart" text="Duck health (0–100) blends all three: 75+ healthy, 50–74 okay, under 50 needs care." />
+      </View>
     </ScrollView>
+  );
+}
+
+function Legend({ icon, text }: { icon: IconName; text: string }) {
+  return (
+    <View style={{ flexDirection: 'row', gap: 10, alignItems: 'flex-start', marginBottom: 8 }}>
+      <Badge icon={icon} size={24} />
+      <Text style={[type.small, { flex: 1, color: colors.ink }]}>{text}</Text>
+    </View>
   );
 }
 
@@ -134,5 +154,6 @@ const st = StyleSheet.create({
   segBtn: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: radius.pill },
   grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 12 },
   card: { width: '48.5%', height: 118, backgroundColor: colors.card, borderRadius: radius.md, padding: 14, justifyContent: 'space-between' },
+  legend: { backgroundColor: colors.card, borderRadius: radius.md, padding: 14, marginTop: 14 },
   arrow: { width: 34, height: 34, borderRadius: 17, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center' },
 });

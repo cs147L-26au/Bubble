@@ -37,6 +37,13 @@ export default function Home() {
       ? `Next focus block at ${formatMinute(nextBlock.startMinute)}`
       : 'No more focus blocks today';
 
+  const seenMin = state.device?.lastSeenAt ? (Date.now() - new Date(state.device.lastSeenAt).getTime()) / 60000 : Infinity;
+  const duckLink = !state.device
+    ? { on: false, label: 'No duck linked' }
+    : seenMin < 10
+      ? { on: true, label: 'Duck connected' }
+      : { on: false, label: 'Duck offline' };
+
   const firstBlocked = state.settings.blockedAppIds[0];
   const say =
     health.mood === 'healthy'
@@ -52,9 +59,15 @@ export default function Home() {
   return (
     <ScrollView style={{ flex: 1, backgroundColor: colors.bg }} contentContainerStyle={{ paddingHorizontal: 22, paddingTop: insets.top, paddingBottom: TAB_BAR_SPACE }} showsVerticalScrollIndicator={false}>
       {/* status + greeting */}
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 6 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 6, flexWrap: 'wrap' }}>
         <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: activeBlock ? colors.indigo : colors.inkMuted }} />
-        <Text style={[type.small, { fontSize: 12 }]}>{status}</Text>
+        <Text style={[type.small, { fontSize: 13 }]}>{status}</Text>
+        <Text style={[type.small, { fontSize: 13 }]}>·</Text>
+        {/* HE #55: whether the physical duck is talking to Bubble, always visible on Home. */}
+        <Pressable onPress={() => router.push('/settings/duck' as never)} accessibilityRole="button" accessibilityLabel={`${duckLink.label}. Open duck settings`} hitSlop={8} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+          <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: duckLink.on ? colors.green : colors.inkMuted }} />
+          <Text style={[type.small, { fontSize: 13, color: colors.ink }]}>{duckLink.label}</Text>
+        </Pressable>
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
         <View style={{ flex: 1, marginBottom: 12 }} accessible accessibilityRole="header" accessibilityLabel={`${greeting()}, ${name}`}>
