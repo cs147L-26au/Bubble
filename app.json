@@ -21,7 +21,13 @@
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#FDF1C9"
       },
-      "package": "edu.stanford.cs147l.au2026.bubble"
+      "package": "edu.stanford.cs147l.au2026.bubble",
+      "permissions": [
+        "android.permission.READ_CALENDAR",
+        "android.permission.WRITE_CALENDAR",
+        "android.permission.READ_CONTACTS",
+        "android.permission.WRITE_CONTACTS"
+      ]
     },
     "plugins": [
       "expo-router",
@@ -52,7 +58,6 @@
     "experiments": {
       "typedRoutes": true
     },
-    "owner": "cs147l-26au",
     "extra": {
       "router": {
         "asyncRoutes": {
@@ -60,12 +65,13 @@
         }
       },
       "eas": {
-        "projectId": "50139671-3a04-4f3c-8708-24c6b589ecd7"
+        "projectId": "de7d39d4-c7fb-4fd1-8210-61252398fcf2"
       }
     },
     "runtimeVersion": "exposdk:58.0.0",
+    "owner": "quynhanh72",
     "updates": {
-      "url": "https://u.expo.dev/50139671-3a04-4f3c-8708-24c6b589ecd7"
+      "url": "https://u.expo.dev/de7d39d4-c7fb-4fd1-8210-61252398fcf2"
     }
   }
 }
