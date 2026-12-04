@@ -1,13 +1,14 @@
 // Flow 8 · Progress: Week / Month / 3 months, comparing to the period before.
 import { Feather } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BarCard } from '../../components/Charts';
 import { TAB_BAR_SPACE } from '../../components/TabBar';
 import { Badge, IconName, Title } from '../../components/ui';
 import { dailyFocus, useBubble } from '../../data/BubbleStore';
+import { HealthDay } from '../../data/types';
 import { bestStreak } from '../../data/duckHealth';
 import { formatDuration } from '../../data/format';
 import { colors, font, radius, type } from '../../theme';
@@ -16,6 +17,8 @@ type Range = 'week' | 'month' | '3months';
 /** Bar labels: "45m", "2.5h". */
 const formatShort = (m: number) => (m >= 60 ? `${Math.round(m / 6) / 10}h` : `${Math.round(m)}m`);
 const sum = (a: number[]) => a.reduce((x, y) => x + y, 0);
+/** Average of one score over some days, rounded (0 when there are no days). */
+const avg = (days: HealthDay[], key: 'score' | 'focus' | 'rest') => (days.length ? Math.round(sum(days.map((h) => h[key])) / days.length) : 0);
 const pct = (a: number, b: number) => (b ? Math.round(((a - b) / b) * 100) : 0);
 const monthName = (offset: number) => {
   const d = new Date();
@@ -26,14 +29,21 @@ const monthName = (offset: number) => {
 export default function Progress() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { state, health, healthYesterday } = useBubble();
+  const { state, health, healthYesterday, history } = useBubble();
   const [range, setRange] = useState<Range>('week');
   const days = dailyFocus(state.sessions, 120);
+  // HE #41: the score cards follow the period on screen (its average vs the period before), not today vs yesterday.
+  const hist = useMemo(() => history(90), [history]); // oldest first, today last
+  const dow = (new Date().getDay() + 6) % 7; // Monday = 0
+  const [cur, prev] =
+    range === 'week'
+      ? [hist.slice(hist.length - 1 - dow), hist.slice(hist.length - 8 - dow, hist.length - 7)] // this week so far vs the same days last week
+      : range === 'month'
+        ? [hist.slice(-28), hist.slice(-56, -28)] // last 4 weeks vs the 4 weeks before
+        : [hist.slice(-30), hist.slice(0, 30)]; // last 30 days vs 60–90 days ago, like the chart
 
   let headline: string, hl: string, total: number, totalLabel: string, chart: React.ComponentProps<typeof BarCard>, vs: string;
   if (range === 'week') {
-    const now = new Date();
-    const dow = (now.getDay() + 6) % 7; // Monday = 0
     const thisW = days.slice(days.length - 1 - dow);
     const lastW = days.slice(days.length - 8 - dow, days.length - 1 - dow);
     const lastSoFar = sum(lastW.slice(0, thisW.length));
@@ -42,18 +52,18 @@ export default function Progress() {
     hl = `${Math.abs(p)}% ${p >= 0 ? 'more' : 'less'}`;
     total = sum(thisW);
     totalLabel = 'focused so far this week';
-    vs = 'vs last week';
+    vs = 'avg. this week vs last week';
     const values = Array.from({ length: 7 }, (_, i) => thisW[i] ?? 0);
     chart = { values, ghost: lastW, labels: ['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((l, i) => (i === dow ? 'Today' : l)), highlightLast: false };
   } else if (range === 'month') {
     const weeks = [3, 2, 1, 0].map((w) => sum(days.slice(days.length - 7 * (w + 1), days.length - 7 * w)));
     const prev = [7, 6, 5, 4].map((w) => sum(days.slice(days.length - 7 * (w + 1), days.length - 7 * w)));
     const p = pct(sum(weeks), sum(prev));
-    headline = `You focused ${Math.abs(p)}% ${p >= 0 ? 'more' : 'less'} than ${monthName(1)}`;
+    headline = `You focused ${Math.abs(p)}% ${p >= 0 ? 'more' : 'less'} than the 4 weeks before`;
     hl = `${Math.abs(p)}% ${p >= 0 ? 'more' : 'less'}`;
     total = sum(weeks);
-    totalLabel = `focused in ${monthName(0)}`;
-    vs = `vs ${monthName(1)}`;
+    totalLabel = 'focused in the last 4 weeks';
+    vs = 'avg. vs the 4 weeks before';
     chart = { values: weeks, ghost: prev, labels: ['Week 1', 'Week 2', 'Week 3', 'Week 4'] };
   } else {
     const months = [2, 1, 0].map((m) => sum(days.slice(days.length - 30 * (m + 1), days.length - 30 * m)) / 4.3);
@@ -62,12 +72,12 @@ export default function Progress() {
     hl = `${Math.abs(p)}% ${p >= 0 ? 'more' : 'less'}`;
     total = Math.round(months[2]);
     totalLabel = 'average focus per week';
-    vs = `${monthName(0)} vs ${monthName(2)}`;
+    vs = `avg. ${monthName(0).slice(0, 3)} vs ${monthName(2).slice(0, 3)}`;
     chart = { values: months.map(Math.round), labels: [2, 1, 0].map((m) => monthName(m).slice(0, 3)) };
   }
 
   const d = (a: number, b: number) => a - b;
-  const prefix = range === 'week' ? '' : range === 'month' ? 'Avg. ' : `${monthName(0).slice(0, 3)}. avg. `;
+  const prefix = range === 'week' ? '' : 'Avg. ';
   return (
     <ScrollView style={{ flex: 1, backgroundColor: colors.bg }} contentContainerStyle={{ paddingHorizontal: 22, paddingTop: insets.top + 14, paddingBottom: TAB_BAR_SPACE }} showsVerticalScrollIndicator={false}>
       <Text style={[type.small, { marginBottom: 4 }]}>Your progress</Text>
@@ -95,9 +105,9 @@ export default function Progress() {
         <Text style={[type.small, { fontSize: 12 }]}>{vs}</Text>
       </View>
       <View style={st.grid}>
-        <Score icon="heart" label={`${prefix}duck health`.replace(/^./, (c) => c.toUpperCase())} value={`${health.score}`} delta={d(health.score, healthYesterday.score)} onPress={() => router.push('/home/health')} />
-        <Score icon="target" label={`${prefix}focus`.replace(/^./, (c) => c.toUpperCase())} value={`${health.focus}`} delta={d(health.focus, healthYesterday.focus)} onPress={() => router.push('/home/focus')} />
-        <Score icon="moon" label={`${prefix}rest`.replace(/^./, (c) => c.toUpperCase())} value={`${health.rest}`} delta={d(health.rest, healthYesterday.rest)} onPress={() => router.push('/home/rest')} />
+        <Score icon="heart" label={`${prefix}duck health`.replace(/^./, (c) => c.toUpperCase())} value={`${avg(cur, 'score')}`} delta={d(avg(cur, 'score'), avg(prev, 'score'))} onPress={() => router.push('/home/health')} />
+        <Score icon="target" label={`${prefix}focus`.replace(/^./, (c) => c.toUpperCase())} value={`${avg(cur, 'focus')}`} delta={d(avg(cur, 'focus'), avg(prev, 'focus'))} onPress={() => router.push('/home/focus')} />
+        <Score icon="moon" label={`${prefix}rest`.replace(/^./, (c) => c.toUpperCase())} value={`${avg(cur, 'rest')}`} delta={d(avg(cur, 'rest'), avg(prev, 'rest'))} onPress={() => router.push('/home/rest')} />
         <Score
           icon="zap"
           label={range === 'week' ? 'Streak' : 'Best streak'}
