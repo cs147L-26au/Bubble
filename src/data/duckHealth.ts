@@ -10,12 +10,25 @@
 //             distracting computer time feeds the Focus score
 // Without duck data, rest falls back to "no overworked days", as before.
 
-import { ComputerUsage, DayMetrics, DuckHealth, DuckMood, DuckSignal, FocusSession, HealthDay } from './types';
+import { ComputerUsage, DayMetrics, DuckHealth, DuckMood, DuckSignal, FocusSession, FocusSettings, HealthDay } from './types';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const WINDOW_DAYS = 7;
 export const SLEEP_GOAL_MIN = 7.5 * 60;
 export const BREAK_GOAL = 4;
+/** Sleep targets offered on the Rest screen (HE #48). */
+export const SLEEP_GOAL_OPTIONS = [6 * 60, 7 * 60, 7.5 * 60, 8 * 60, 9 * 60];
+
+/** HE #48: does sleep count toward Rest, and against what target. Sleep is off unless the user turns it on. */
+export interface RestOptions {
+  sleep: boolean;
+  sleepGoalMinutes: number;
+}
+export const DEFAULT_REST: RestOptions = { sleep: false, sleepGoalMinutes: SLEEP_GOAL_MIN };
+export const restOptions = (s: Pick<FocusSettings, 'sleepTracking' | 'sleepGoalMinutes'>): RestOptions => ({
+  sleep: s.sleepTracking ?? false,
+  sleepGoalMinutes: s.sleepGoalMinutes ?? SLEEP_GOAL_MIN,
+});
 const MIN_BREAK_MIN = 10;
 const MIN_SLEEP_MIN = 120;
 
@@ -186,11 +199,16 @@ export function dayMetrics(sessions: FocusSession[], signals: DuckSignal[], day:
   return { day: k, focusedMinutes, longestStretchMinutes, blockedOpens, sleepMinutes, breaks, latePhoneMinutes, ...comp };
 }
 
-/** Rest 0–100. With duck data: sleep (60), screen breaks (25), no late phone (15). Overwork costs points either way. */
-export function restScore(m: DayMetrics, overworkedDays: number): number {
+/**
+ * Rest 0–100. With duck data and sleep turned on: sleep against your target (60), screen breaks (25),
+ * no late phone (15). With sleep off (the default, HE #48), only breaks move it: 75 + breaks (25), so
+ * nights, bedtimes and phone use after midnight never cost points. Overwork costs points either way.
+ */
+export function restScore(m: DayMetrics, overworkedDays: number, opts: RestOptions = DEFAULT_REST): number {
   if (m.sleepMinutes === null) return Math.max(0, 100 - overworkedDays * 20);
-  const sleep = Math.min(1, m.sleepMinutes / SLEEP_GOAL_MIN) * 60;
   const breaks = (Math.min(BREAK_GOAL, m.breaks ?? 0) / BREAK_GOAL) * 25;
+  if (!opts.sleep) return Math.max(0, Math.min(100, Math.round(75 + breaks - overworkedDays * 10)));
+  const sleep = Math.min(1, m.sleepMinutes / opts.sleepGoalMinutes) * 60;
   const late = Math.max(0, 15 - (m.latePhoneMinutes ?? 0) / 4);
   return Math.max(0, Math.min(100, Math.round(sleep + breaks + late - overworkedDays * 10)));
 }
@@ -199,12 +217,12 @@ export function restScore(m: DayMetrics, overworkedDays: number): number {
 export const distractionPenalty = (opens: number) => Math.min(15, opens * 3);
 
 /** The duck's health at `now` (for a past day, pass the end of that day). */
-export function computeDuckHealth(sessions: FocusSession[], now = new Date(), signals: DuckSignal[] = [], computer: ComputerUsage[] = []): DuckHealth {
-  return computeHealthDay(sessions, signals, now, now, computer);
+export function computeDuckHealth(sessions: FocusSession[], now = new Date(), signals: DuckSignal[] = [], computer: ComputerUsage[] = [], rest: RestOptions = DEFAULT_REST): DuckHealth {
+  return computeHealthDay(sessions, signals, now, now, computer, rest);
 }
 
 /** Health plus the day's numbers. `day` = which day; `now` = how far into it to look (defaults to its end, or now). */
-export function computeHealthDay(sessions: FocusSession[], signals: DuckSignal[], day: Date, now = new Date(), computer: ComputerUsage[] = []): HealthDay {
+export function computeHealthDay(sessions: FocusSession[], signals: DuckSignal[], day: Date, now = new Date(), computer: ComputerUsage[] = [], restOpts: RestOptions = DEFAULT_REST): HealthDay {
   const end = Math.min(now.getTime(), startOfDay(day).getTime() + DAY_MS - 1);
   const at = new Date(end);
   const cutoff = end - WINDOW_DAYS * DAY_MS;
@@ -236,7 +254,7 @@ export function computeHealthDay(sessions: FocusSession[], signals: DuckSignal[]
   const compFocus = computerFocus(metrics);
   const focus =
     sessionFocus !== null && compFocus !== null ? Math.round((sessionFocus + compFocus) / 2) : sessionFocus ?? compFocus ?? 50;
-  const rest = restScore(metrics, overworkedDays);
+  const rest = restScore(metrics, overworkedDays, restOpts);
 
   const streak = streakDays(sessions, at);
   const streakBonus = Math.min(10, streak * 2);
