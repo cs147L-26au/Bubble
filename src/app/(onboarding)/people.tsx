@@ -1,4 +1,4 @@
-// Step 3 · Who can always reach you? Contacts by letter, with search (HE #38).
+// Step 4 · Who can always reach you? Contacts by letter, with search (HE #38).
 //
 // Reading the phone's address book is Wizard-of-Oz in this prototype: the "Allow contacts?"
 // dialog stands in for the iOS permission sheet, so "Allow" shows the contacts (D1 · after
@@ -8,32 +8,30 @@ import * as Linking from 'expo-linking';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import { useOnboardingContacts } from '../../components/OnboardingContactsState';
 import { Badge, Button, Check, Dialog, Row, Screen, SearchBox, StepHeader, Title } from '../../components/ui';
 import { useBubble } from '../../data/BubbleStore';
 import { CONTACTS } from '../../data/sampleData';
 import { colors, font, radius, type } from '../../theme';
 
-/** Where the permission step stands: the stand-in sheet is open, contacts are readable, or access was denied. */
-type Access = 'asking' | 'granted' | 'denied';
-
 export default function People() {
   const router = useRouter();
   const { state, actions } = useBubble();
-  const [ids, setIds] = useState<string[]>(state.settings.allowedContactIds);
-  const [query, setQuery] = useState('');
-  const [access, setAccess] = useState<Access>('asking');
+  const ids = state.settings.allowedContactIds;
+  const { access, setAccess, query, setQuery } = useOnboardingContacts();
+  const [askNotifications, setAskNotifications] = useState(false);
 
   const shown = CONTACTS.filter((c) => c.name.toLowerCase().includes(query.trim().toLowerCase()));
   const letters = [...new Set(shown.map((c) => c.name[0].toUpperCase()))];
 
-  const next = () => {
-    actions.setAllowedContacts(ids);
-    router.push('/(onboarding)/apps');
+  const finish = () => {
+    setAskNotifications(false);
+    router.push('/(onboarding)/done');
   };
 
   return (
-    <Screen footer={<Button label="Next" onPress={next} />}>
-      <StepHeader step={3} />
+    <Screen footer={<Button label="Finish Setup" onPress={() => setAskNotifications(true)} />}>
+      <StepHeader step={4} />
       <Title title="Who can always reach you?" highlight="reach" subtitle="Choose the people who can get through during focus time." />
 
       {access === 'granted' ? (
@@ -54,7 +52,7 @@ export default function People() {
                         left={<Badge letter={c.name[0]} size={28} />}
                         label={c.name}
                         right={<Check on={on} />}
-                        onPress={() => setIds((x) => (on ? x.filter((y) => y !== c.id) : [...x, c.id]))}
+                        onPress={() => actions.setAllowedContacts(on ? ids.filter((id) => id !== c.id) : [...ids, c.id])}
                       />
                     </View>
                   );
@@ -87,6 +85,18 @@ export default function People() {
         onCancel={() => setAccess('denied')}
         onConfirm={() => setAccess('granted')}
       />
+      {askNotifications && (
+        <Dialog
+          visible
+          icon="bell"
+          title="Allow notifications?"
+          body="Get gentle focus reminders and updates from your duck."
+          cancel="Not Now"
+          confirm="Allow"
+          onCancel={finish}
+          onConfirm={finish}
+        />
+      )}
     </Screen>
   );
 }

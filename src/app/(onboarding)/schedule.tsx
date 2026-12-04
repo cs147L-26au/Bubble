@@ -34,7 +34,7 @@ export default function Schedule() {
 
   const next = () => {
     if (inSettings) router.back();
-    else router.push('/(onboarding)/people');
+    else router.push('/(onboarding)/apps');
   };
 
   /** Save + leave, once the "Save your schedule?" dialog is confirmed. */

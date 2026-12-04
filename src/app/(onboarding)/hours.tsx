@@ -11,7 +11,7 @@ export default function Hours() {
   const inSettings = useInSettings();
   const base = inSettings ? '/settings' : '/(onboarding)';
   return (
-    <Screen footer={inSettings ? undefined : <Button label="Skip for Now" kind="text" onPress={() => router.push('/(onboarding)/people')} />}>
+    <Screen footer={inSettings ? undefined : <Button label="Skip for Now" kind="text" onPress={() => router.push('/(onboarding)/apps')} />}>
       <StepHeader step={inSettings ? undefined : 2} />
       <Title title="Set your focus hours" highlight="focus" subtitle="How would you like to set them?" />
       <Choice

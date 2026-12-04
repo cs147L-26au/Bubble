@@ -1,4 +1,4 @@
-// End of step 3 · You're all set! (D3, 2099:823). The duck sits on the page with its
+// End of step 4 · You're all set! (D3, 2099:823). The duck sits on the page with its
 // speech bubble at its top-right — the Figma has no card behind it here, like
 // "Meet your duck" (step 1) — so this uses Duck directly instead of DuckCard.
 import { useRouter } from 'expo-router';
@@ -18,7 +18,7 @@ export default function Done() {
       style={st.content}
       footer={<Button label="Let’s go!" onPress={() => router.push('/(onboarding)/tutorial')} />}
     >
-      <StepHeader step={3} />
+      <StepHeader step={4} />
       <Title centered title="You’re all set!" highlight="set!" subtitle="Your duck is ready to help you focus!" />
       <View style={st.hero}>
         <View style={st.stage}>
