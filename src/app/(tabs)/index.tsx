@@ -102,7 +102,7 @@ export default function Home() {
             <Feather name="arrow-up-right" size={14} color={colors.ink} />
           </View>
         </View>
-        <View style={[st.speech, { maxWidth: health.mood === 'healthy' ? 160 : 202 }]}>
+        <View style={[st.speech, { width: health.mood === 'healthy' ? 160 : 190 }]}>
             <Text style={[type.small, { color: colors.ink }]}>{say}</Text>
         </View>
         <View style={{ position: 'absolute', right: 45, bottom: 38 }}>
